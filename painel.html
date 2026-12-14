@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wallen Dev Bridge v2 - Gemini + GitHub</title>
+  <style>
+    :root {
+      --bg: #0b0f0c;
+      --card: #131a15;
+      --border: #1f3324;
+      --green: #00ff66;
+      --green-dim: #00b347;
+      --text: #e6f2ea;
+      --muted: #8aa392;
+      --danger: #ff4d4d;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+    }
+    h1 {
+      font-size: 1.2rem;
+      color: var(--green);
+      margin: 0 0 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    label {
+      display: block;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 5px;
+      margin-top: 10px;
+    }
+    label:first-child { margin-top: 0; }
+    input[type="text"], input[type="password"], select, textarea {
+      width: 100%;
+      background: #080b09;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 0.92rem;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--green);
+    }
+    textarea {
+      min-height: 110px;
+      resize: vertical;
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    button {
+      flex: 1;
+      background: var(--green);
+      color: #051409;
+      font-weight: 700;
+      border: none;
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: #1b261e;
+      color: var(--green);
+      border: 1px solid var(--border);
+    }
+    button.danger {
+      background: #2b1414;
+      color: var(--danger);
+      border: 1px solid #4d1f1f;
+      flex: 0 0 auto;
+      padding: 8px 12px;
+      font-size: 0.82rem;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .status {
+      font-size: 0.85rem;
+      color: var(--green);
+      margin-top: 10px;
+      white-space: pre-wrap;
+    }
+    .error { color: var(--danger); }
+    pre {
+      background: #060807;
+      border: 1px solid var(--border);
+      padding: 10px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 0.78rem;
+      max-height: 260px;
+      color: #b8f5cd;
+    }
+    .file-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .pill {
+      font-size: 0.78rem;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: #0d140f;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .pill.active {
+      border-color: var(--green);
+      color: var(--green);
+    }
+    .media-box {
+      margin-top: 10px;
+      padding: 10px;
+      background: #080b09;
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+    }
+    .media-preview {
+      margin-top: 10px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .media-preview img, .media-preview video {
+      max-width: 100%;
+      max-height: 220px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      object-fit: contain;
+      background: #000;
+    }
+    .media-info {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+
+  <h1>⚡ Wallen Dev Bridge v2</h1>
+
+  <!-- CONFIGURAÇÃO -->
+  <div class="card">
+    <details id="configDetails" open>
+      <summary style="cursor:pointer; color: var(--green); font-weight: 600;">🔑 Chaves e Repositório (salvo no navegador)</summary>
+
+      <label>Chave da API do Gemini (Google AI Studio)</label>
+      <input type="password" id="geminiKey" placeholder="AIzaSy..." />
+
+      <label>Token do GitHub (com permissão repo)</label>
+      <input type="password" id="githubToken" placeholder="ghp_... ou github_pat_..." />
+
+      <label>Repositório (dono/nome)</label>
+      <input type="text" id="repoName" value="wallengameplays-bit/vivendo-e-conquistando" />
+
+      <label>Pasta dos scripts no GitHub</label>
+      <input type="text" id="folderPath" value="www/js" />
+
+      <label>Modelo Gemini</label>
+      <select id="modelName">
+        <option value="gemini-2.5-pro">gemini-2.5-pro (Melhor para código complexo)</option>
+        <option value="gemini-2.5-flash" selected>gemini-2.5-flash (Mais rápido e econômico)</option>
+      </select>
+
+      <div class="row">
+        <button class="secondary" onclick="saveConfig()">Salvar Chaves</button>
+        <button onclick="loadRepoFiles()">Carregar Arquivos</button>
+      </div>
+    </details>
+    <div id="filesList" class="file-pills"></div>
+  </div>
+
+  <!-- COMANDO + MÍDIA -->
+  <div class="card">
+    <label>Arquivo alvo que será editado</label>
+    <select id="targetFile">
+      <option value="">Carregue os arquivos acima primeiro...</option>
+    </select>
+
+    <label>O que você quer mudar ou corrigir no jogo?</label>
+    <textarea id="promptInput" placeholder="Ex: Veja esse print/vídeo do bug — a porta esquerda fica aberta ou o botão de sair não fecha. Corrija sem quebrar os outros sistemas."></textarea>
+
+    <div class="media-box">
+      <input type="file" id="mediaInput" accept="image/*,video/*" style="display:none;" onchange="handleMediaSelect(event)" />
+      <button type="button" class="secondary" style="width:100%;" onclick="document.getElementById('mediaInput').click()">
+        📎 Anexar Print ou Vídeo do Jogo (Opcional)
+      </button>
+
+      <div id="mediaPreview" class="media-preview">
+        <div class="media-info">
+          <span id="mediaFileName">arquivo.png</span>
+          <button type="button" class="danger" onclick="clearMedia()">Remover</button>
+        </div>
+        <img id="imgPreview" alt="Prévia do print" style="display:none;" />
+        <video id="vidPreview" controls playsinline style="display:none;"></video>
+      </div>
+    </div>
+
+    <div class="row">
+      <button id="btnGenerate" onclick="runGemini()">1. Analisar e Gerar Código</button>
+    </div>
+    <div id="statusBox" class="status"></div>
+  </div>
+
+  <!-- REVISÃO E ENVIO -->
+  <div class="card" id="previewCard" style="display:none;">
+    <strong style="color: var(--green);">O que a IA identificou e alterou:</strong>
+    <p id="aiSummary" style="font-size: 0.9rem; margin: 6px 0 10px;"></p>
+
+    <label>Mensagem do Commit no GitHub</label>
+    <input type="text" id="commitMsg" value="Atualização via Gemini Dev Bridge" />
+
+    <label>Prévia do Código Atualizado</label>
+    <pre id="codePreview"></pre>
+
+    <div class="row">
+      <button onclick="pushToGitHub()">2. Salvar Direto no GitHub (Commit)</button>
+    </div>
+  </div>
+
+<script>
+  let loadedFiles = {};
+  let generatedCode = "";
+  let selectedMediaFile = null;
+
+  window.onload = () => {
+    ["geminiKey", "githubToken", "repoName", "folderPath", "modelName"].forEach(id => {
+      const saved = localStorage.getItem("wdb_" + id);
+      if (saved) document.getElementById(id).value = saved;
+    });
+    if (localStorage.getItem("wdb_geminiKey") && localStorage.getItem("wdb_githubToken")) {
+      document.getElementById("configDetails").open = false;
+      loadRepoFiles();
+    }
+  };
+
+  function saveConfig() {
+    ["geminiKey", "githubToken", "repoName", "folderPath", "modelName"].forEach(id => {
+      localStorage.setItem("wdb_" + id, document.getElementById(id).value.trim());
+    });
+    setStatus("Configurações salvas no navegador!");
+  }
+
+  function setStatus(msg, isError = false) {
+    const el = document.getElementById("statusBox");
+    el.textContent = msg;
+    el.className = isError ? "status error" : "status";
+  }
+
+  function utf8ToBase64(str) {
+    return btoa(unescape(encodeURIComponent(str)));
+  }
+  function base64ToUtf8(b64) {
+    return decodeURIComponent(escape(atob(b64.replace(/\n/g, ""))));
+  }
+
+  function handleMediaSelect(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    selectedMediaFile = file;
+    const previewBox = document.getElementById("mediaPreview");
+    const imgEl = document.getElementById("imgPreview");
+    const vidEl = document.getElementById("vidPreview");
+    const nameEl = document.getElementById("mediaFileName");
+
+    const sizeMB = (file.size / (1024 * 1024)).toFixed(1);
+    nameEl.textContent = `${file.name} (${sizeMB} MB)`;
+    previewBox.style.display = "flex";
+
+    const url = URL.createObjectURL(file);
+    if (file.type.startsWith("image/")) {
+      imgEl.src = url;
+      imgEl.style.display = "block";
+      vidEl.style.display = "none";
+      vidEl.src = "";
+    } else if (file.type.startsWith("video/")) {
+      vidEl.src = url;
+      vidEl.style.display = "block";
+      imgEl.style.display = "none";
+      imgEl.src = "";
+    }
+  }
+
+  function clearMedia() {
+    selectedMediaFile = null;
+    document.getElementById("mediaInput").value = "";
+    document.getElementById("mediaPreview").style.display = "none";
+    document.getElementById("imgPreview").src = "";
+    document.getElementById("vidPreview").src = "";
+  }
+
+  function fileToBase64Data(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const base64 = reader.result.split(",")[1];
+        resolve(base64);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function uploadLargeMediaToGemini(file, geminiKey) {
+    const startRes = await fetch(`https://generativelanguage.googleapis.com/upload/v1beta/files?key=${geminiKey}`, {
+      method: "POST",
+      headers: {
+        "X-Goog-Upload-Protocol": "resumable",
+        "X-Goog-Upload-Command": "start",
+        "X-Goog-Upload-Header-Content-Length": file.size,
+        "X-Goog-Upload-Header-Content-Type": file.type,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ file: { display_name: file.name } })
+    });
+
+    const uploadUrl = startRes.headers.get("X-Goog-Upload-URL");
+    if (!uploadUrl) throw new Error("Não foi possível iniciar o envio do vídeo.");
+
+    const uploadRes = await fetch(uploadUrl, {
+      method: "POST",
+      headers: {
+        "Content-Length": file.size,
+        "X-Goog-Upload-Offset": "0",
+        "X-Goog-Upload-Command": "upload, finalize"
+      },
+      body: file
+    });
+
+    const fileInfo = await uploadRes.json();
+    let state = fileInfo.file?.state;
+    let fileUri = fileInfo.file?.uri;
+    const fileName = fileInfo.file?.name;
+
+    while (state === "PROCESSING") {
+      setStatus("⏳ Processando vídeo no Gemini (aguarde alguns segundos)...");
+      await new Promise(r => setTimeout(r, 3000));
+      const checkRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/${fileName}?key=${geminiKey}`);
+      const checkData = await checkRes.json();
+      state = checkData.state;
+      fileUri = checkData.uri;
+    }
+
+    if (state !== "ACTIVE") throw new Error("Falha ao processar o vídeo no Gemini.");
+    return fileUri;
+  }
+
+  async function loadRepoFiles() {
+    saveConfig();
+    const token = document.getElementById("githubToken").value.trim();
+    const repo = document.getElementById("repoName").value.trim();
+    const folder = document.getElementById("folderPath").value.trim();
+
+    if (!token || !repo) {
+      return setStatus("Preencha o Token do GitHub e o repositório.", true);
+    }
+
+    setStatus("Lendo arquivos do GitHub...");
+    try {
+      const res = await fetch(`https://api.github.com/repos/${repo}/contents/${folder}`, {
+        headers: {
+          "Authorization": `Bearer ${token}`,
+          "Accept": "application/vnd.github+json"
+        }
+      });
+      if (!res.ok) throw new Error(`Erro GitHub (${res.status}): verifique o token ou o caminho.`);
+      const items = await res.json();
+
+      loadedFiles = {};
+      const select = document.getElementById("targetFile");
+      const pills = document.getElementById("filesList");
+      select.innerHTML = "";
+      pills.innerHTML = "";
+
+      const codeFiles = items.filter(f => f.type === "file" && (f.name.endsWith(".js") || f.name.endsWith(".html")));
+
+      for (const file of codeFiles) {
+        const fileRes = await fetch(file.url, {
+          headers: { "Authorization": `Bearer ${token}` }
+        });
+        const fileData = await fileRes.json();
+        const text = base64ToUtf8(fileData.content);
+
+        loadedFiles[file.path] = { content: text, sha: fileData.sha, name: file.name };
+
+        const opt = document.createElement("option");
+        opt.value = file.path;
+        opt.textContent = file.path;
+        select.appendChild(opt);
+
+        const pill = document.createElement("span");
+        pill.className = "pill active";
+        pill.textContent = file.name;
+        pills.appendChild(pill);
+      }
+
+      setStatus(`✅ ${codeFiles.length} arquivos carregados em tempo real! Pronto para receber comandos.`);
+    } catch (err) {
+      setStatus(err.message, true);
+    }
+  }
+
+  async function runGemini() {
+    const geminiKey = document.getElementById("geminiKey").value.trim();
+    const model = document.getElementById("modelName").value;
+    const targetPath = document.getElementById("targetFile").value;
+    const userPrompt = document.getElementById("promptInput").value.trim();
+
+    if (!geminiKey) return setStatus("Insira sua Chave da API do Gemini.", true);
+    if (!targetPath || !loadedFiles[targetPath]) return setStatus("Carregue os arquivos do repositório primeiro.", true);
+    if (!userPrompt && !selectedMediaFile) return setStatus("Escreva um comando ou anexe um print/vídeo.", true);
+
+    const btn = document.getElementById("btnGenerate");
+    btn.disabled = true;
+
+    let projectContext = "";
+    for (const [path, data] of Object.entries(loadedFiles)) {
+      if (path === targetPath) continue;
+      projectContext += `\n--- ARQUIVO DE REFERÊNCIA (NÃO EDITAR): ${path} ---\n${data.content.slice(0, 12000)}\n`;
+    }
+
+    const systemInstruction = `Você é um programador especialista em Three.js e JavaScript criando o jogo "Vivendo e Conquistando".
+Você receberá todos os arquivos atuais do projeto (e possivelmente prints ou vídeos do jogo mostrando o problema ou visual desejado).
+Analise a imagem/vídeo junto com o código para identificar exatamente o que está acontecendo.
+Modifique APENAS o arquivo alvo solicitado, devolvendo o arquivo COMPLETO e funcional, sem omitir trechos com "// resto do código".
+Responda ESTRITAMENTE em JSON válido com este formato:
+{
+  "resumo": "Explicação curta em português do que você viu na imagem/vídeo e o que alterou no código",
+  "commitMessage": "Mensagem curta para o commit no GitHub",
+  "codigoCompleto": "Todo o código atualizado do arquivo alvo"
+}`;
+
+    const fullPrompt = `${projectContext}
+
+=== ARQUIVO ALVO PARA EDITAR: ${targetPath} ===
+${loadedFiles[targetPath].content}
+
+=== PEDIDO DO CRIADOR ===
+${userPrompt || "Analise o print/vídeo anexado e corrija o problema visual ou funcional encontrado."}`;
+
+    try {
+      const userParts = [{ text: fullPrompt }];
+
+      if (selectedMediaFile) {
+        const isLarge = selectedMediaFile.size > 15 * 1024 * 1024;
+        if (isLarge) {
+          setStatus("📤 Enviando vídeo para o Gemini...");
+          const fileUri = await uploadLargeMediaToGemini(selectedMediaFile, geminiKey);
+          userParts.push({
+            file_data: {
+              mime_type: selectedMediaFile.type,
+              file_uri: fileUri
+            }
+          });
+        } else {
+          setStatus("🖼️ Preparando print/vídeo e analisando código...");
+          const b64 = await fileToBase64Data(selectedMediaFile);
+          userParts.push({
+            inline_data: {
+              mime_type: selectedMediaFile.type,
+              data: b64
+            }
+          });
+        }
+      } else {
+        setStatus("🧠 Gemini analisando os arquivos e gerando o código...");
+      }
+
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ parts: userParts }],
+          generationConfig: {
+            responseMimeType: "application/json",
+            temperature: 0.2
+          }
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error?.message || "Erro na API do Gemini");
+
+      const rawText = data.candidates[0].content.parts[0].text;
+      const parsed = JSON.parse(rawText);
+
+      generatedCode = parsed.codigoCompleto;
+      document.getElementById("aiSummary").textContent = parsed.resumo;
+      document.getElementById("commitMsg").value = parsed.commitMessage || "Atualização via Gemini";
+      document.getElementById("codePreview").textContent = generatedCode;
+      document.getElementById("previewCard").style.display = "block";
+
+      setStatus("✅ Análise concluída! Confira o resumo abaixo e salve no GitHub.");
+    } catch (err) {
+      setStatus("Erro: " + err.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function pushToGitHub() {
+    const token = document.getElementById("githubToken").value.trim();
+    const repo = document.getElementById("repoName").value.trim();
+    const targetPath = document.getElementById("targetFile").value;
+    const commitMsg = document.getElementById("commitMsg").value.trim();
+
+    if (!generatedCode || !targetPath) return;
+
+    setStatus("🚀 Enviando alteração direto para o GitHub...");
+    try {
+      const res = await fetch(`https://api.github.com/repos/${repo}/contents/${targetPath}`, {
+        method: "PUT",
+        headers: {
+          "Authorization": `Bearer ${token}`,
+          "Accept": "application/vnd.github+json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          message: commitMsg,
+          content: utf8ToBase64(generatedCode),
+          sha: loadedFiles[targetPath].sha
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Falha ao fazer commit no GitHub");
+
+      loadedFiles[targetPath].sha = data.content.sha;
+      loadedFiles[targetPath].content = generatedCode;
+      clearMedia();
+
+      setStatus(`🎉 Sucesso! Arquivo ${targetPath} atualizado no GitHub (Commit: ${data.commit.sha.slice(0, 7)}).`);
+    } catch (err) {
+      setStatus("Erro ao salvar no GitHub: " + err.message, true);
+    }
+  }
+</script>
+</body>
+</html>
