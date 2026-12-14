@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wallen Dev Bridge v3 - Gemini + GitHub</title>
+  <title>Wallen Dev Bridge v3.1 - Gemini + GitHub</title>
   <style>
     :root {
       --bg: #0b0f0c;
@@ -174,7 +174,7 @@
 </head>
 <body>
 
-  <h1>⚡ Wallen Dev Bridge v3</h1>
+  <h1>⚡ Wallen Dev Bridge v3.1</h1>
 
   <!-- CONFIGURAÇÃO -->
   <div class="card">
@@ -195,8 +195,9 @@
 
       <label>Modelo Gemini</label>
       <select id="modelName">
-        <option value="gemini-2.5-pro">gemini-2.5-pro (Melhor para código complexo)</option>
-        <option value="gemini-2.5-flash" selected>gemini-2.5-flash (Mais rápido e econômico)</option>
+        <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite (Rápido e cota alta)</option>
+        <option value="gemini-3.5-flash">gemini-3.5-flash (Equilibrado)</option>
+        <option value="gemini-3.5-pro">gemini-3.5-pro (Código mais complexo)</option>
       </select>
 
       <div class="row">
@@ -259,14 +260,21 @@
 
 <script>
   let loadedFiles = {};
-  let pendingChanges = []; // [{ path, codigoCompleto }]
+  let pendingChanges = [];
   let selectedMediaFile = null;
 
   window.onload = () => {
-    ["geminiKey", "githubToken", "repoName", "folderPath", "modelName"].forEach(id => {
+    ["geminiKey", "githubToken", "repoName", "folderPath"].forEach(id => {
       const saved = localStorage.getItem("wdb_" + id);
       if (saved) document.getElementById(id).value = saved;
     });
+    const savedModel = localStorage.getItem("wdb_modelName");
+    if (savedModel && !savedModel.includes("2.5")) {
+      document.getElementById("modelName").value = savedModel;
+    } else {
+      localStorage.setItem("wdb_modelName", "gemini-3.5-flash-lite");
+    }
+
     if (localStorage.getItem("wdb_geminiKey") && localStorage.getItem("wdb_githubToken")) {
       document.getElementById("configDetails").open = false;
       loadRepoFiles();
@@ -431,7 +439,7 @@
         pills.appendChild(pill);
       }
 
-      setStatus(`✅ ${codeFiles.length} arquivos carregados em tempo real! Modo Automático ativado.`);
+      setStatus(`✅ ${codeFiles.length} arquivos carregados em tempo real! Pronto para receber comandos.`);
     } catch (err) {
       setStatus(err.message, true);
     }
@@ -499,7 +507,7 @@ ${userPrompt || "Analise o print/vídeo anexado e corrija o problema visual ou f
           });
         }
       } else {
-        setStatus("🧠 Gemini analisando os 9 arquivos do jogo e identificando onde editar...");
+        setStatus(`🧠 ${model} analisando os 9 arquivos do jogo e identificando onde editar...`);
       }
 
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`, {
