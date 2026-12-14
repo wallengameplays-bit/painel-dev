@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wallen Dev Bridge v2 - Gemini + GitHub</title>
+  <title>Wallen Dev Bridge v3 - Gemini + GitHub</title>
   <style>
     :root {
       --bg: #0b0f0c;
@@ -109,8 +109,9 @@
       border-radius: 8px;
       overflow-x: auto;
       font-size: 0.78rem;
-      max-height: 260px;
+      max-height: 240px;
       color: #b8f5cd;
+      margin-top: 6px;
     }
     .file-pills {
       display: flex;
@@ -158,11 +159,22 @@
       font-size: 0.8rem;
       color: var(--muted);
     }
+    .edited-badge {
+      display: inline-block;
+      background: #142b1b;
+      border: 1px solid var(--green);
+      color: var(--green);
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      margin: 4px 4px 4px 0;
+    }
   </style>
 </head>
 <body>
 
-  <h1>⚡ Wallen Dev Bridge v2</h1>
+  <h1>⚡ Wallen Dev Bridge v3</h1>
 
   <!-- CONFIGURAÇÃO -->
   <div class="card">
@@ -199,11 +211,11 @@
   <div class="card">
     <label>Arquivo alvo que será editado</label>
     <select id="targetFile">
-      <option value="">Carregue os arquivos acima primeiro...</option>
+      <option value="AUTO">🤖 Automático (IA escolhe os arquivos)</option>
     </select>
 
     <label>O que você quer mudar ou corrigir no jogo?</label>
-    <textarea id="promptInput" placeholder="Ex: Veja esse print/vídeo do bug — a porta esquerda fica aberta ou o botão de sair não fecha. Corrija sem quebrar os outros sistemas."></textarea>
+    <textarea id="promptInput" placeholder="Ex: Veja esse print do bug — a porta esquerda fica aberta ou o botão de sair não fecha. Corrija sem quebrar os outros sistemas."></textarea>
 
     <div class="media-box">
       <input type="file" id="mediaInput" accept="image/*,video/*" style="display:none;" onchange="handleMediaSelect(event)" />
@@ -230,22 +242,24 @@
   <!-- REVISÃO E ENVIO -->
   <div class="card" id="previewCard" style="display:none;">
     <strong style="color: var(--green);">O que a IA identificou e alterou:</strong>
-    <p id="aiSummary" style="font-size: 0.9rem; margin: 6px 0 10px;"></p>
+    <p id="aiSummary" style="font-size: 0.9rem; margin: 6px 0 8px;"></p>
+
+    <div id="editedFilesBadges"></div>
 
     <label>Mensagem do Commit no GitHub</label>
     <input type="text" id="commitMsg" value="Atualização via Gemini Dev Bridge" />
 
-    <label>Prévia do Código Atualizado</label>
-    <pre id="codePreview"></pre>
+    <label>Prévia dos Códigos Atualizados</label>
+    <div id="codePreviewsContainer"></div>
 
     <div class="row">
-      <button onclick="pushToGitHub()">2. Salvar Direto no GitHub (Commit)</button>
+      <button id="btnPush" onclick="pushToGitHub()">2. Salvar Direto no GitHub (Commit)</button>
     </div>
   </div>
 
 <script>
   let loadedFiles = {};
-  let generatedCode = "";
+  let pendingChanges = []; // [{ path, codigoCompleto }]
   let selectedMediaFile = null;
 
   window.onload = () => {
@@ -318,10 +332,7 @@
   function fileToBase64Data(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.onload = () => {
-        const base64 = reader.result.split(",")[1];
-        resolve(base64);
-      };
+      reader.onload = () => resolve(reader.result.split(",")[1]);
       reader.onerror = reject;
       reader.readAsDataURL(file);
     });
@@ -395,7 +406,7 @@
       loadedFiles = {};
       const select = document.getElementById("targetFile");
       const pills = document.getElementById("filesList");
-      select.innerHTML = "";
+      select.innerHTML = '<option value="AUTO">🤖 Automático (IA escolhe os arquivos)</option>';
       pills.innerHTML = "";
 
       const codeFiles = items.filter(f => f.type === "file" && (f.name.endsWith(".js") || f.name.endsWith(".html")));
@@ -420,7 +431,7 @@
         pills.appendChild(pill);
       }
 
-      setStatus(`✅ ${codeFiles.length} arquivos carregados em tempo real! Pronto para receber comandos.`);
+      setStatus(`✅ ${codeFiles.length} arquivos carregados em tempo real! Modo Automático ativado.`);
     } catch (err) {
       setStatus(err.message, true);
     }
@@ -429,37 +440,42 @@
   async function runGemini() {
     const geminiKey = document.getElementById("geminiKey").value.trim();
     const model = document.getElementById("modelName").value;
-    const targetPath = document.getElementById("targetFile").value;
+    const targetChoice = document.getElementById("targetFile").value;
     const userPrompt = document.getElementById("promptInput").value.trim();
 
     if (!geminiKey) return setStatus("Insira sua Chave da API do Gemini.", true);
-    if (!targetPath || !loadedFiles[targetPath]) return setStatus("Carregue os arquivos do repositório primeiro.", true);
+    if (Object.keys(loadedFiles).length === 0) return setStatus("Carregue os arquivos do repositório primeiro.", true);
     if (!userPrompt && !selectedMediaFile) return setStatus("Escreva um comando ou anexe um print/vídeo.", true);
 
     const btn = document.getElementById("btnGenerate");
     btn.disabled = true;
 
-    let projectContext = "";
+    let allFilesText = "";
     for (const [path, data] of Object.entries(loadedFiles)) {
-      if (path === targetPath) continue;
-      projectContext += `\n--- ARQUIVO DE REFERÊNCIA (NÃO EDITAR): ${path} ---\n${data.content.slice(0, 12000)}\n`;
+      allFilesText += `\n=== ARQUIVO: ${path} ===\n${data.content}\n`;
     }
 
+    const targetRule = targetChoice === "AUTO"
+      ? "Analise todos os arquivos do projeto e descubra sozinho qual(is) arquivo(s) precisam ser modificados para atender ao pedido. Retorne APENAS os arquivos que realmente sofreram alteração."
+      : `Modifique APENAS o arquivo "${targetChoice}", usando os outros arquivos apenas como referência de compatibilidade.`;
+
     const systemInstruction = `Você é um programador especialista em Three.js e JavaScript criando o jogo "Vivendo e Conquistando".
-Você receberá todos os arquivos atuais do projeto (e possivelmente prints ou vídeos do jogo mostrando o problema ou visual desejado).
-Analise a imagem/vídeo junto com o código para identificar exatamente o que está acontecendo.
-Modifique APENAS o arquivo alvo solicitado, devolvendo o arquivo COMPLETO e funcional, sem omitir trechos com "// resto do código".
+Você receberá todos os arquivos atuais do projeto (e possivelmente prints ou vídeos mostrando o problema ou visual desejado).
+${targetRule}
+Para cada arquivo alterado, devolva o código COMPLETO e funcional, sem omitir trechos com "// resto do código".
 Responda ESTRITAMENTE em JSON válido com este formato:
 {
-  "resumo": "Explicação curta em português do que você viu na imagem/vídeo e o que alterou no código",
+  "resumo": "Explicação curta em português do que você identificou e quais arquivos alterou",
   "commitMessage": "Mensagem curta para o commit no GitHub",
-  "codigoCompleto": "Todo o código atualizado do arquivo alvo"
+  "arquivosAlterados": [
+    {
+      "path": "caminho exato do arquivo igual ao recebido (ex: www/js/car.js)",
+      "codigoCompleto": "Todo o código atualizado deste arquivo"
+    }
+  ]
 }`;
 
-    const fullPrompt = `${projectContext}
-
-=== ARQUIVO ALVO PARA EDITAR: ${targetPath} ===
-${loadedFiles[targetPath].content}
+    const fullPrompt = `${allFilesText}
 
 === PEDIDO DO CRIADOR ===
 ${userPrompt || "Analise o print/vídeo anexado e corrija o problema visual ou funcional encontrado."}`;
@@ -473,23 +489,17 @@ ${userPrompt || "Analise o print/vídeo anexado e corrija o problema visual ou f
           setStatus("📤 Enviando vídeo para o Gemini...");
           const fileUri = await uploadLargeMediaToGemini(selectedMediaFile, geminiKey);
           userParts.push({
-            file_data: {
-              mime_type: selectedMediaFile.type,
-              file_uri: fileUri
-            }
+            file_data: { mime_type: selectedMediaFile.type, file_uri: fileUri }
           });
         } else {
-          setStatus("🖼️ Preparando print/vídeo e analisando código...");
+          setStatus("🖼️ Analisando print/vídeo e todos os arquivos do jogo...");
           const b64 = await fileToBase64Data(selectedMediaFile);
           userParts.push({
-            inline_data: {
-              mime_type: selectedMediaFile.type,
-              data: b64
-            }
+            inline_data: { mime_type: selectedMediaFile.type, data: b64 }
           });
         }
       } else {
-        setStatus("🧠 Gemini analisando os arquivos e gerando o código...");
+        setStatus("🧠 Gemini analisando os 9 arquivos do jogo e identificando onde editar...");
       }
 
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`, {
@@ -511,13 +521,32 @@ ${userPrompt || "Analise o print/vídeo anexado e corrija o problema visual ou f
       const rawText = data.candidates[0].content.parts[0].text;
       const parsed = JSON.parse(rawText);
 
-      generatedCode = parsed.codigoCompleto;
+      pendingChanges = (parsed.arquivosAlterados || []).filter(item => loadedFiles[item.path]);
+      if (pendingChanges.length === 0) {
+        throw new Error("A IA não retornou um caminho de arquivo válido. Tente especificar o arquivo ou reformular o pedido.");
+      }
+
       document.getElementById("aiSummary").textContent = parsed.resumo;
       document.getElementById("commitMsg").value = parsed.commitMessage || "Atualização via Gemini";
-      document.getElementById("codePreview").textContent = generatedCode;
-      document.getElementById("previewCard").style.display = "block";
 
-      setStatus("✅ Análise concluída! Confira o resumo abaixo e salve no GitHub.");
+      const badgesEl = document.getElementById("editedFilesBadges");
+      const previewsEl = document.getElementById("codePreviewsContainer");
+      badgesEl.innerHTML = "";
+      previewsEl.innerHTML = "";
+
+      pendingChanges.forEach(item => {
+        const badge = document.createElement("span");
+        badge.className = "edited-badge";
+        badge.textContent = "✏️ " + item.path;
+        badgesEl.appendChild(badge);
+
+        const pre = document.createElement("pre");
+        pre.textContent = `// === ${item.path} ===\n` + item.codigoCompleto;
+        previewsEl.appendChild(pre);
+      });
+
+      document.getElementById("previewCard").style.display = "block";
+      setStatus(`✅ Pronto! A IA identificou ${pendingChanges.length} arquivo(s) para atualizar.`);
     } catch (err) {
       setStatus("Erro: " + err.message, true);
     } finally {
@@ -528,37 +557,45 @@ ${userPrompt || "Analise o print/vídeo anexado e corrija o problema visual ou f
   async function pushToGitHub() {
     const token = document.getElementById("githubToken").value.trim();
     const repo = document.getElementById("repoName").value.trim();
-    const targetPath = document.getElementById("targetFile").value;
     const commitMsg = document.getElementById("commitMsg").value.trim();
 
-    if (!generatedCode || !targetPath) return;
+    if (pendingChanges.length === 0) return;
 
-    setStatus("🚀 Enviando alteração direto para o GitHub...");
+    const btn = document.getElementById("btnPush");
+    btn.disabled = true;
+    setStatus("🚀 Salvando alterações direto no GitHub...");
+
     try {
-      const res = await fetch(`https://api.github.com/repos/${repo}/contents/${targetPath}`, {
-        method: "PUT",
-        headers: {
-          "Authorization": `Bearer ${token}`,
-          "Accept": "application/vnd.github+json",
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          message: commitMsg,
-          content: utf8ToBase64(generatedCode),
-          sha: loadedFiles[targetPath].sha
-        })
-      });
+      let updatedNames = [];
+      for (const item of pendingChanges) {
+        const res = await fetch(`https://api.github.com/repos/${repo}/contents/${item.path}`, {
+          method: "PUT",
+          headers: {
+            "Authorization": `Bearer ${token}`,
+            "Accept": "application/vnd.github+json",
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            message: `${commitMsg} (${item.path})`,
+            content: utf8ToBase64(item.codigoCompleto),
+            sha: loadedFiles[item.path].sha
+          })
+        });
 
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "Falha ao fazer commit no GitHub");
+        const data = await res.json();
+        if (!res.ok) throw new Error(`Erro em ${item.path}: ${data.message}`);
 
-      loadedFiles[targetPath].sha = data.content.sha;
-      loadedFiles[targetPath].content = generatedCode;
+        loadedFiles[item.path].sha = data.content.sha;
+        loadedFiles[item.path].content = item.codigoCompleto;
+        updatedNames.push(item.path);
+      }
+
       clearMedia();
-
-      setStatus(`🎉 Sucesso! Arquivo ${targetPath} atualizado no GitHub (Commit: ${data.commit.sha.slice(0, 7)}).`);
+      setStatus(`🎉 Sucesso! Arquivo(s) atualizado(s) no GitHub:\n• ${updatedNames.join("\n• ")}`);
     } catch (err) {
       setStatus("Erro ao salvar no GitHub: " + err.message, true);
+    } finally {
+      btn.disabled = false;
     }
   }
 </script>
