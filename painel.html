@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wallen Dev Bridge v3.3 - Gemini + GitHub</title>
+  <title>Wallen Dev Bridge v4.0 - Gemini + GitHub</title>
   <style>
     :root {
       --bg: #0b0f0c;
@@ -209,7 +209,7 @@
 </head>
 <body>
 
-  <h1>⚡ Wallen Dev Bridge v3.3</h1>
+  <h1>⚡ Wallen Dev Bridge v4.0</h1>
 
   <!-- CONFIGURAÇÃO -->
   <div class="card">
@@ -247,16 +247,16 @@
   <div class="card">
     <label>Arquivo alvo que será editado</label>
     <select id="targetFile">
-      <option value="AUTO">🤖 Automático (IA escolhe os arquivos)</option>
+      <option value="AUTO">🤖 Automático (IA escolhe e edita vários arquivos se precisar)</option>
     </select>
 
     <label>O que você quer mudar ou corrigir no jogo?</label>
-    <textarea id="promptInput" placeholder="Ex: Veja esses prints do bug — explique o que está errado e o que deseja ajustar."></textarea>
+    <textarea id="promptInput" placeholder="Ex: Quero que as portas, capô, porta-malas e rodas fiquem no chão da garagem, e as peças e recipientes do motor fiquem na bancada."></textarea>
 
     <div class="media-box">
       <input type="file" id="mediaInput" accept="image/*" multiple style="display:none;" onchange="handleMediaSelect(event)" />
       <button type="button" class="secondary" style="width:100%;" onclick="document.getElementById('mediaInput').click()">
-        📎 Anexar Prints do Jogo (Recomendado: até 4 prints por vez)
+        📎 Anexar Prints do Jogo (Até 4 prints)
       </button>
 
       <div id="mediaWrapper" style="display:none;">
@@ -269,7 +269,7 @@
     </div>
 
     <div class="row">
-      <button id="btnGenerate" onclick="runGemini()">1. Analisar e Gerar Código</button>
+      <button id="btnGenerate" onclick="runGemini()">1. Analisar e Gerar Alterações</button>
     </div>
     <div id="statusBox" class="status"></div>
   </div>
@@ -284,7 +284,7 @@
     <label>Mensagem do Commit no GitHub</label>
     <input type="text" id="commitMsg" value="Atualização via Gemini Dev Bridge" />
 
-    <label>Prévia dos Códigos Atualizados</label>
+    <label>Trechos Modificados (Prévia)</label>
     <div id="codePreviewsContainer"></div>
 
     <div class="row">
@@ -294,7 +294,7 @@
 
 <script>
   let loadedFiles = {};
-  let pendingChanges = [];
+  let pendingChanges = []; // [{ path, codigoCompleto, diffPreview }]
   let selectedMediaFiles = [];
 
   window.onload = () => {
@@ -453,7 +453,7 @@
       loadedFiles = {};
       const select = document.getElementById("targetFile");
       const pills = document.getElementById("filesList");
-      select.innerHTML = '<option value="AUTO">🤖 Automático (IA escolhe os arquivos)</option>';
+      select.innerHTML = '<option value="AUTO">🤖 Automático (IA escolhe e edita vários arquivos se precisar)</option>';
       pills.innerHTML = "";
 
       const codeFiles = items.filter(f => f.type === "file" && (f.name.endsWith(".js") || f.name.endsWith(".html")));
@@ -478,10 +478,38 @@
         pills.appendChild(pill);
       }
 
-      setStatus(`✅ ${codeFiles.length} arquivos carregados em tempo real! Pronto para receber comandos.`);
+      setStatus(`✅ ${codeFiles.length} arquivos carregados! Modo rápido por blocos ativado.`);
     } catch (err) {
       setStatus(err.message, true);
     }
+  }
+
+  // Aplica substituições exatas no texto original
+  function applyPatches(originalText, patches) {
+    let updated = originalText;
+    let appliedCount = 0;
+
+    for (const p of patches) {
+      if (!p.buscar) continue;
+      if (updated.includes(p.buscar)) {
+        updated = updated.replace(p.buscar, p.substituirPor);
+        appliedCount++;
+      } else {
+        // Tenta normalizando quebras de linha (\r\n vs \n)
+        const normOrig = updated.replace(/\r\n/g, "\n");
+        const normSearch = p.buscar.replace(/\r\n/g, "\n");
+        if (normOrig.includes(normSearch)) {
+          updated = normOrig.replace(normSearch, p.substituirPor);
+          appliedCount++;
+        } else {
+          throw new Error(`Não foi possível localizar um trecho exato no código para substituir:\n"${p.buscar.slice(0, 80)}..."`);
+        }
+      }
+    }
+    if (appliedCount === 0) {
+      throw new Error("Nenhuma alteração pôde ser aplicada.");
+    }
+    return updated;
   }
 
   async function runGemini() {
@@ -503,21 +531,29 @@
     }
 
     const targetRule = targetChoice === "AUTO"
-      ? "Analise todos os arquivos do projeto e descubra qual(is) arquivo(s) precisam ser modificados. Priorize editar o menor número possível de arquivos (idealmente 1 ou 2) para não exceder o limite de saída."
+      ? "Analise todos os arquivos do projeto e edite todos os arquivos necessários (1, 2 ou mais) para resolver o problema por completo."
       : `Modifique APENAS o arquivo "${targetChoice}", usando os outros arquivos apenas como referência de compatibilidade.`;
 
     const systemInstruction = `Você é um programador especialista em Three.js e JavaScript criando o jogo "Vivendo e Conquistando".
 Você receberá todos os arquivos atuais do projeto e poderá receber prints mostrando o problema ou visual desejado.
 ${targetRule}
-Para cada arquivo alterado, devolva o código COMPLETO e funcional, sem omitir trechos com "// resto do código".
-Responda ESTRITAMENTE em JSON válido com este formato:
+
+REGRA CRÍTICA: NÃO devolva o arquivo inteiro! Em vez disso, devolva APENAS os blocos de código que precisam ser modificados usando busca e substituição exata.
+O campo "buscar" DEVE ser uma cópia 100% idêntica (caractere por caractere, incluindo espaços e indentação) de um trecho existente no arquivo original, longo o suficiente para ser único no arquivo.
+
+Responda ESTRITAMENTE em JSON válido neste formato:
 {
   "resumo": "Explicação curta em português do que você identificou e quais arquivos alterou",
   "commitMessage": "Mensagem curta para o commit no GitHub",
-  "arquivosAlterados": [
+  "edicoes": [
     {
-      "path": "caminho exato do arquivo igual ao recebido (ex: www/js/car.js)",
-      "codigoCompleto": "Todo o código atualizado deste arquivo"
+      "path": "caminho exato do arquivo (ex: www/js/car.js)",
+      "substituicoes": [
+        {
+          "buscar": "trecho exato original copiado do arquivo",
+          "substituirPor": "novo trecho atualizado"
+        }
+      ]
     }
   ]
 }`;
@@ -531,7 +567,7 @@ ${userPrompt || "Analise os prints anexados em sequência e corrija os problemas
       const userParts = [{ text: fullPrompt }];
 
       if (selectedMediaFiles.length > 0) {
-        setStatus(`🖼️ Preparando ${selectedMediaFiles.length} print(s) e analisando o código...`);
+        setStatus(`🖼️ Analisando ${selectedMediaFiles.length} print(s) e os 9 arquivos do jogo...`);
         for (const file of selectedMediaFiles) {
           const b64 = await compressImageToBase64(file);
           userParts.push({
@@ -539,7 +575,7 @@ ${userPrompt || "Analise os prints anexados em sequência e corrija os problemas
           });
         }
       } else {
-        setStatus(`🧠 ${model} analisando os 9 arquivos do jogo e identificando onde editar...`);
+        setStatus(`🧠 ${model} analisando os 9 arquivos do jogo...`);
       }
 
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`, {
@@ -550,8 +586,8 @@ ${userPrompt || "Analise os prints anexados em sequência e corrija os problemas
           contents: [{ parts: userParts }],
           generationConfig: {
             responseMimeType: "application/json",
-            temperature: 0.2,
-            maxOutputTokens: 65536
+            temperature: 0.15,
+            maxOutputTokens: 32768
           }
         })
       });
@@ -561,21 +597,27 @@ ${userPrompt || "Analise os prints anexados em sequência e corrija os problemas
 
       const candidate = data.candidates?.[0];
       if (!candidate) throw new Error("Nenhuma resposta retornada pela IA.");
-      if (candidate.finishReason === "MAX_TOKENS") {
-        throw new Error("O código gerado ficou longo demais e foi cortado no meio. Selecione um arquivo específico no menu acima (ex: www/js/car.js) em vez de 'Automático' e tente novamente.");
-      }
 
       const rawText = candidate.content.parts[0].text;
-      let parsed;
-      try {
-        parsed = JSON.parse(rawText);
-      } catch (jsonErr) {
-        throw new Error("A resposta da IA veio incompleta. Tente selecionar apenas 1 arquivo alvo específico no menu acima (ex: www/js/car.js ou www/js/world.js).");
+      const parsed = JSON.parse(rawText);
+
+      pendingChanges = [];
+      for (const ed of (parsed.edicoes || [])) {
+        if (!loadedFiles[ed.path]) continue;
+        const newFullCode = applyPatches(loadedFiles[ed.path].content, ed.substituicoes || []);
+        const previewText = (ed.substituicoes || [])
+          .map((s, idx) => `--- Bloco ${idx + 1} em ${ed.path} ---\n${s.substituirPor}`)
+          .join("\n\n");
+
+        pendingChanges.push({
+          path: ed.path,
+          codigoCompleto: newFullCode,
+          diffPreview: previewText
+        });
       }
 
-      pendingChanges = (parsed.arquivosAlterados || []).filter(item => loadedFiles[item.path]);
       if (pendingChanges.length === 0) {
-        throw new Error("A IA não retornou um caminho de arquivo válido. Tente especificar o arquivo ou reformular o pedido.");
+        throw new Error("Nenhuma alteração válida foi gerada. Tente detalhar melhor o pedido.");
       }
 
       document.getElementById("aiSummary").textContent = parsed.resumo;
@@ -593,12 +635,12 @@ ${userPrompt || "Analise os prints anexados em sequência e corrija os problemas
         badgesEl.appendChild(badge);
 
         const pre = document.createElement("pre");
-        pre.textContent = `// === ${item.path} ===\n` + item.codigoCompleto;
+        pre.textContent = item.diffPreview;
         previewsEl.appendChild(pre);
       });
 
       document.getElementById("previewCard").style.display = "block";
-      setStatus(`✅ Pronto! A IA identificou ${pendingChanges.length} arquivo(s) para atualizar.`);
+      setStatus(`✅ Sucesso! ${pendingChanges.length} arquivo(s) pronto(s) para salvar no GitHub.`);
     } catch (err) {
       setStatus("Erro: " + err.message, true);
     } finally {
