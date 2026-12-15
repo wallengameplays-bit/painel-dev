@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wallen Dev Bridge v3.2 - Gemini + GitHub</title>
+  <title>Wallen Dev Bridge v3.3 - Gemini + GitHub</title>
   <style>
     :root {
       --bg: #0b0f0c;
@@ -209,7 +209,7 @@
 </head>
 <body>
 
-  <h1>⚡ Wallen Dev Bridge v3.2</h1>
+  <h1>⚡ Wallen Dev Bridge v3.3</h1>
 
   <!-- CONFIGURAÇÃO -->
   <div class="card">
@@ -251,12 +251,12 @@
     </select>
 
     <label>O que você quer mudar ou corrigir no jogo?</label>
-    <textarea id="promptInput" placeholder="Ex: Veja esses prints do bug — no primeiro print mostra o antes e no segundo onde travou. Corrija sem quebrar os outros sistemas."></textarea>
+    <textarea id="promptInput" placeholder="Ex: Veja esses prints do bug — explique o que está errado e o que deseja ajustar."></textarea>
 
     <div class="media-box">
       <input type="file" id="mediaInput" accept="image/*" multiple style="display:none;" onchange="handleMediaSelect(event)" />
       <button type="button" class="secondary" style="width:100%;" onclick="document.getElementById('mediaInput').click()">
-        📎 Anexar Prints do Jogo (Pode escolher vários)
+        📎 Anexar Prints do Jogo (Recomendado: até 4 prints por vez)
       </button>
 
       <div id="mediaWrapper" style="display:none;">
@@ -399,14 +399,13 @@
     });
   }
 
-  // Redimensiona e comprime levemente prints muito pesados para evitar erro de rede no 4G
   function compressImageToBase64(file) {
     return new Promise((resolve, reject) => {
       const img = new Image();
       const url = URL.createObjectURL(file);
       img.onload = () => {
         URL.revokeObjectURL(url);
-        const maxDim = 1600;
+        const maxDim = 1280;
         let { width, height } = img;
         if (width > maxDim || height > maxDim) {
           if (width > height) {
@@ -422,7 +421,7 @@
         canvas.height = height;
         const ctx = canvas.getContext("2d");
         ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
         resolve(dataUrl.split(",")[1]);
       };
       img.onerror = reject;
@@ -504,11 +503,11 @@
     }
 
     const targetRule = targetChoice === "AUTO"
-      ? "Analise todos os arquivos do projeto e descubra sozinho qual(is) arquivo(s) precisam ser modificados para atender ao pedido. Retorne APENAS os arquivos que realmente sofreram alteração."
+      ? "Analise todos os arquivos do projeto e descubra qual(is) arquivo(s) precisam ser modificados. Priorize editar o menor número possível de arquivos (idealmente 1 ou 2) para não exceder o limite de saída."
       : `Modifique APENAS o arquivo "${targetChoice}", usando os outros arquivos apenas como referência de compatibilidade.`;
 
     const systemInstruction = `Você é um programador especialista em Three.js e JavaScript criando o jogo "Vivendo e Conquistando".
-Você receberá todos os arquivos atuais do projeto e poderá receber um ou vários prints mostrando o problema ou visual desejado.
+Você receberá todos os arquivos atuais do projeto e poderá receber prints mostrando o problema ou visual desejado.
 ${targetRule}
 Para cada arquivo alterado, devolva o código COMPLETO e funcional, sem omitir trechos com "// resto do código".
 Responda ESTRITAMENTE em JSON válido com este formato:
@@ -551,7 +550,8 @@ ${userPrompt || "Analise os prints anexados em sequência e corrija os problemas
           contents: [{ parts: userParts }],
           generationConfig: {
             responseMimeType: "application/json",
-            temperature: 0.2
+            temperature: 0.2,
+            maxOutputTokens: 65536
           }
         })
       });
@@ -559,8 +559,19 @@ ${userPrompt || "Analise os prints anexados em sequência e corrija os problemas
       const data = await res.json();
       if (!res.ok) throw new Error(data.error?.message || "Erro na API do Gemini");
 
-      const rawText = data.candidates[0].content.parts[0].text;
-      const parsed = JSON.parse(rawText);
+      const candidate = data.candidates?.[0];
+      if (!candidate) throw new Error("Nenhuma resposta retornada pela IA.");
+      if (candidate.finishReason === "MAX_TOKENS") {
+        throw new Error("O código gerado ficou longo demais e foi cortado no meio. Selecione um arquivo específico no menu acima (ex: www/js/car.js) em vez de 'Automático' e tente novamente.");
+      }
+
+      const rawText = candidate.content.parts[0].text;
+      let parsed;
+      try {
+        parsed = JSON.parse(rawText);
+      } catch (jsonErr) {
+        throw new Error("A resposta da IA veio incompleta. Tente selecionar apenas 1 arquivo alvo específico no menu acima (ex: www/js/car.js ou www/js/world.js).");
+      }
 
       pendingChanges = (parsed.arquivosAlterados || []).filter(item => loadedFiles[item.path]);
       if (pendingChanges.length === 0) {
