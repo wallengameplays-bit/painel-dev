@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wallen Dev Bridge v3.1 - Gemini + GitHub</title>
+  <title>Wallen Dev Bridge v3.2 - Gemini + GitHub</title>
   <style>
     :root {
       --bg: #0b0f0c;
@@ -88,8 +88,8 @@
       color: var(--danger);
       border: 1px solid #4d1f1f;
       flex: 0 0 auto;
-      padding: 8px 12px;
-      font-size: 0.82rem;
+      padding: 6px 10px;
+      font-size: 0.8rem;
     }
     button:disabled {
       opacity: 0.5;
@@ -138,26 +138,61 @@
       border: 1px dashed var(--border);
       border-radius: 8px;
     }
-    .media-preview {
-      margin-top: 10px;
-      display: none;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .media-preview img, .media-preview video {
-      max-width: 100%;
-      max-height: 220px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      object-fit: contain;
-      background: #000;
-    }
-    .media-info {
+    .media-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
+      margin-top: 10px;
       font-size: 0.8rem;
       color: var(--muted);
+    }
+    .media-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .media-item {
+      position: relative;
+      background: #000;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .media-item img {
+      width: 100%;
+      height: 120px;
+      object-fit: cover;
+      display: block;
+    }
+    .media-item .remove-one {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      background: rgba(180, 20, 20, 0.9);
+      color: #fff;
+      border: none;
+      border-radius: 50%;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      font-size: 0.85rem;
+      line-height: 24px;
+      text-align: center;
+      cursor: pointer;
+    }
+    .media-item .media-tag {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(0, 0, 0, 0.75);
+      color: #ccc;
+      font-size: 0.7rem;
+      padding: 2px 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .edited-badge {
       display: inline-block;
@@ -174,7 +209,7 @@
 </head>
 <body>
 
-  <h1>⚡ Wallen Dev Bridge v3.1</h1>
+  <h1>⚡ Wallen Dev Bridge v3.2</h1>
 
   <!-- CONFIGURAÇÃO -->
   <div class="card">
@@ -208,7 +243,7 @@
     <div id="filesList" class="file-pills"></div>
   </div>
 
-  <!-- COMANDO + MÍDIA -->
+  <!-- COMANDO + MÚLTIPLOS PRINTS -->
   <div class="card">
     <label>Arquivo alvo que será editado</label>
     <select id="targetFile">
@@ -216,21 +251,20 @@
     </select>
 
     <label>O que você quer mudar ou corrigir no jogo?</label>
-    <textarea id="promptInput" placeholder="Ex: Veja esse print do bug — a porta esquerda fica aberta ou o botão de sair não fecha. Corrija sem quebrar os outros sistemas."></textarea>
+    <textarea id="promptInput" placeholder="Ex: Veja esses prints do bug — no primeiro print mostra o antes e no segundo onde travou. Corrija sem quebrar os outros sistemas."></textarea>
 
     <div class="media-box">
-      <input type="file" id="mediaInput" accept="image/*,video/*" style="display:none;" onchange="handleMediaSelect(event)" />
+      <input type="file" id="mediaInput" accept="image/*" multiple style="display:none;" onchange="handleMediaSelect(event)" />
       <button type="button" class="secondary" style="width:100%;" onclick="document.getElementById('mediaInput').click()">
-        📎 Anexar Print ou Vídeo do Jogo (Opcional)
+        📎 Anexar Prints do Jogo (Pode escolher vários)
       </button>
 
-      <div id="mediaPreview" class="media-preview">
-        <div class="media-info">
-          <span id="mediaFileName">arquivo.png</span>
-          <button type="button" class="danger" onclick="clearMedia()">Remover</button>
+      <div id="mediaWrapper" style="display:none;">
+        <div class="media-header">
+          <span id="mediaCountText">0 prints anexados</span>
+          <button type="button" class="danger" onclick="clearAllMedia()">Limpar todos</button>
         </div>
-        <img id="imgPreview" alt="Prévia do print" style="display:none;" />
-        <video id="vidPreview" controls playsinline style="display:none;"></video>
+        <div id="mediaGrid" class="media-grid"></div>
       </div>
     </div>
 
@@ -261,7 +295,7 @@
 <script>
   let loadedFiles = {};
   let pendingChanges = [];
-  let selectedMediaFile = null;
+  let selectedMediaFiles = [];
 
   window.onload = () => {
     ["geminiKey", "githubToken", "repoName", "folderPath"].forEach(id => {
@@ -302,92 +336,98 @@
   }
 
   function handleMediaSelect(event) {
-    const file = event.target.files[0];
-    if (!file) return;
+    const files = Array.from(event.target.files || []);
+    if (files.length === 0) return;
 
-    selectedMediaFile = file;
-    const previewBox = document.getElementById("mediaPreview");
-    const imgEl = document.getElementById("imgPreview");
-    const vidEl = document.getElementById("vidPreview");
-    const nameEl = document.getElementById("mediaFileName");
+    files.forEach(file => {
+      if (file.type.startsWith("image/")) {
+        selectedMediaFiles.push(file);
+      }
+    });
 
-    const sizeMB = (file.size / (1024 * 1024)).toFixed(1);
-    nameEl.textContent = `${file.name} (${sizeMB} MB)`;
-    previewBox.style.display = "flex";
-
-    const url = URL.createObjectURL(file);
-    if (file.type.startsWith("image/")) {
-      imgEl.src = url;
-      imgEl.style.display = "block";
-      vidEl.style.display = "none";
-      vidEl.src = "";
-    } else if (file.type.startsWith("video/")) {
-      vidEl.src = url;
-      vidEl.style.display = "block";
-      imgEl.style.display = "none";
-      imgEl.src = "";
-    }
+    event.target.value = "";
+    renderMediaGrid();
   }
 
-  function clearMedia() {
-    selectedMediaFile = null;
+  function removeMediaAt(index) {
+    selectedMediaFiles.splice(index, 1);
+    renderMediaGrid();
+  }
+
+  function clearAllMedia() {
+    selectedMediaFiles = [];
     document.getElementById("mediaInput").value = "";
-    document.getElementById("mediaPreview").style.display = "none";
-    document.getElementById("imgPreview").src = "";
-    document.getElementById("vidPreview").src = "";
+    renderMediaGrid();
   }
 
-  function fileToBase64Data(file) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result.split(",")[1]);
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
-  }
+  function renderMediaGrid() {
+    const wrapper = document.getElementById("mediaWrapper");
+    const grid = document.getElementById("mediaGrid");
+    const countText = document.getElementById("mediaCountText");
 
-  async function uploadLargeMediaToGemini(file, geminiKey) {
-    const startRes = await fetch(`https://generativelanguage.googleapis.com/upload/v1beta/files?key=${geminiKey}`, {
-      method: "POST",
-      headers: {
-        "X-Goog-Upload-Protocol": "resumable",
-        "X-Goog-Upload-Command": "start",
-        "X-Goog-Upload-Header-Content-Length": file.size,
-        "X-Goog-Upload-Header-Content-Type": file.type,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({ file: { display_name: file.name } })
-    });
-
-    const uploadUrl = startRes.headers.get("X-Goog-Upload-URL");
-    if (!uploadUrl) throw new Error("Não foi possível iniciar o envio do vídeo.");
-
-    const uploadRes = await fetch(uploadUrl, {
-      method: "POST",
-      headers: {
-        "Content-Length": file.size,
-        "X-Goog-Upload-Offset": "0",
-        "X-Goog-Upload-Command": "upload, finalize"
-      },
-      body: file
-    });
-
-    const fileInfo = await uploadRes.json();
-    let state = fileInfo.file?.state;
-    let fileUri = fileInfo.file?.uri;
-    const fileName = fileInfo.file?.name;
-
-    while (state === "PROCESSING") {
-      setStatus("⏳ Processando vídeo no Gemini (aguarde alguns segundos)...");
-      await new Promise(r => setTimeout(r, 3000));
-      const checkRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/${fileName}?key=${geminiKey}`);
-      const checkData = await checkRes.json();
-      state = checkData.state;
-      fileUri = checkData.uri;
+    if (selectedMediaFiles.length === 0) {
+      wrapper.style.display = "none";
+      grid.innerHTML = "";
+      return;
     }
 
-    if (state !== "ACTIVE") throw new Error("Falha ao processar o vídeo no Gemini.");
-    return fileUri;
+    wrapper.style.display = "block";
+    countText.textContent = `${selectedMediaFiles.length} print(s) anexado(s)`;
+    grid.innerHTML = "";
+
+    selectedMediaFiles.forEach((file, idx) => {
+      const item = document.createElement("div");
+      item.className = "media-item";
+
+      const img = document.createElement("img");
+      img.src = URL.createObjectURL(file);
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "remove-one";
+      btn.textContent = "×";
+      btn.onclick = () => removeMediaAt(idx);
+
+      const tag = document.createElement("div");
+      tag.className = "media-tag";
+      tag.textContent = `Print ${idx + 1}: ${file.name}`;
+
+      item.appendChild(img);
+      item.appendChild(btn);
+      item.appendChild(tag);
+      grid.appendChild(item);
+    });
+  }
+
+  // Redimensiona e comprime levemente prints muito pesados para evitar erro de rede no 4G
+  function compressImageToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const maxDim = 1600;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+        resolve(dataUrl.split(",")[1]);
+      };
+      img.onerror = reject;
+      img.src = url;
+    });
   }
 
   async function loadRepoFiles() {
@@ -453,7 +493,7 @@
 
     if (!geminiKey) return setStatus("Insira sua Chave da API do Gemini.", true);
     if (Object.keys(loadedFiles).length === 0) return setStatus("Carregue os arquivos do repositório primeiro.", true);
-    if (!userPrompt && !selectedMediaFile) return setStatus("Escreva um comando ou anexe um print/vídeo.", true);
+    if (!userPrompt && selectedMediaFiles.length === 0) return setStatus("Escreva um comando ou anexe pelo menos um print.", true);
 
     const btn = document.getElementById("btnGenerate");
     btn.disabled = true;
@@ -468,7 +508,7 @@
       : `Modifique APENAS o arquivo "${targetChoice}", usando os outros arquivos apenas como referência de compatibilidade.`;
 
     const systemInstruction = `Você é um programador especialista em Three.js e JavaScript criando o jogo "Vivendo e Conquistando".
-Você receberá todos os arquivos atuais do projeto (e possivelmente prints ou vídeos mostrando o problema ou visual desejado).
+Você receberá todos os arquivos atuais do projeto e poderá receber um ou vários prints mostrando o problema ou visual desejado.
 ${targetRule}
 Para cada arquivo alterado, devolva o código COMPLETO e funcional, sem omitir trechos com "// resto do código".
 Responda ESTRITAMENTE em JSON válido com este formato:
@@ -486,24 +526,17 @@ Responda ESTRITAMENTE em JSON válido com este formato:
     const fullPrompt = `${allFilesText}
 
 === PEDIDO DO CRIADOR ===
-${userPrompt || "Analise o print/vídeo anexado e corrija o problema visual ou funcional encontrado."}`;
+${userPrompt || "Analise os prints anexados em sequência e corrija os problemas visuais ou funcionais encontrados."}`;
 
     try {
       const userParts = [{ text: fullPrompt }];
 
-      if (selectedMediaFile) {
-        const isLarge = selectedMediaFile.size > 15 * 1024 * 1024;
-        if (isLarge) {
-          setStatus("📤 Enviando vídeo para o Gemini...");
-          const fileUri = await uploadLargeMediaToGemini(selectedMediaFile, geminiKey);
+      if (selectedMediaFiles.length > 0) {
+        setStatus(`🖼️ Preparando ${selectedMediaFiles.length} print(s) e analisando o código...`);
+        for (const file of selectedMediaFiles) {
+          const b64 = await compressImageToBase64(file);
           userParts.push({
-            file_data: { mime_type: selectedMediaFile.type, file_uri: fileUri }
-          });
-        } else {
-          setStatus("🖼️ Analisando print/vídeo e todos os arquivos do jogo...");
-          const b64 = await fileToBase64Data(selectedMediaFile);
-          userParts.push({
-            inline_data: { mime_type: selectedMediaFile.type, data: b64 }
+            inline_data: { mime_type: "image/jpeg", data: b64 }
           });
         }
       } else {
@@ -598,7 +631,7 @@ ${userPrompt || "Analise o print/vídeo anexado e corrija o problema visual ou f
         updatedNames.push(item.path);
       }
 
-      clearMedia();
+      clearAllMedia();
       setStatus(`🎉 Sucesso! Arquivo(s) atualizado(s) no GitHub:\n• ${updatedNames.join("\n• ")}`);
     } catch (err) {
       setStatus("Erro ao salvar no GitHub: " + err.message, true);
