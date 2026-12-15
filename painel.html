@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wallen Dev Bridge v4.0 - Gemini + GitHub</title>
+  <title>Wallen Dev Bridge v5.0 - Cirurgia + GitHub</title>
   <style>
     :root {
       --bg: #0b0f0c;
@@ -14,6 +14,7 @@
       --text: #e6f2ea;
       --muted: #8aa392;
       --danger: #ff4d4d;
+      --warn: #facc15;
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body {
@@ -52,7 +53,14 @@
       color: var(--text);
       border-radius: 8px;
       padding: 10px;
-      font-size: 0.92rem;
+      font-size: 0.9rem;
+    }
+    textarea.code-box {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8rem;
+      min-height: 130px;
+      line-height: 1.4;
+      color: #d1fae5;
     }
     input:focus, select:focus, textarea:focus {
       outline: none;
@@ -75,7 +83,7 @@
       border: none;
       border-radius: 8px;
       padding: 12px;
-      font-size: 0.95rem;
+      font-size: 0.92rem;
       cursor: pointer;
     }
     button.secondary {
@@ -95,6 +103,26 @@
       opacity: 0.5;
       cursor: not-allowed;
     }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 11px 8px;
+      border-radius: 10px;
+      background: #111813;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      font-weight: 700;
+      font-size: 0.88rem;
+    }
+    .tab-btn.active {
+      background: #142b1b;
+      color: var(--green);
+      border-color: var(--green);
+    }
     .status {
       font-size: 0.85rem;
       color: var(--green);
@@ -113,23 +141,65 @@
       color: #b8f5cd;
       margin-top: 6px;
     }
-    .file-pills {
+    .file-selector-grid {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px;
+      gap: 7px;
       margin-top: 8px;
     }
-    .pill {
-      font-size: 0.78rem;
-      padding: 4px 9px;
-      border-radius: 999px;
+    .file-chip {
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 7px 11px;
+      border-radius: 8px;
       background: #0d140f;
       border: 1px solid var(--border);
       color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
     }
-    .pill.active {
+    .file-chip.selected {
+      border-color: var(--green);
+      background: #142b1b;
+      color: var(--green);
+    }
+    .file-chip.has-code {
+      border-color: var(--warn);
+      color: var(--warn);
+    }
+    .file-chip.selected.has-code {
       border-color: var(--green);
       color: var(--green);
+    }
+    .patch-slot {
+      margin-top: 12px;
+      padding: 10px;
+      background: #0b110d;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .patch-slot-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .patch-slot-title {
+      font-weight: 700;
+      color: var(--green);
+      font-size: 0.88rem;
+    }
+    .hint-box {
+      background: #09120c;
+      border-left: 3px solid var(--green);
+      padding: 8px 10px;
+      font-size: 0.8rem;
+      color: #b8d8c2;
+      border-radius: 4px;
+      margin-bottom: 10px;
     }
     .media-box {
       margin-top: 10px;
@@ -209,17 +279,14 @@
 </head>
 <body>
 
-  <h1>⚡ Wallen Dev Bridge v4.0</h1>
+  <h1>⚡ Wallen Dev Bridge v5.0</h1>
 
   <!-- CONFIGURAÇÃO -->
   <div class="card">
     <details id="configDetails" open>
       <summary style="cursor:pointer; color: var(--green); font-weight: 600;">🔑 Chaves e Repositório (salvo no navegador)</summary>
 
-      <label>Chave da API do Gemini (Google AI Studio)</label>
-      <input type="password" id="geminiKey" placeholder="AIzaSy..." />
-
-      <label>Token do GitHub (com permissão repo)</label>
+      <label>Token do GitHub (obrigatório para ler e salvar)</label>
       <input type="password" id="githubToken" placeholder="ghp_... ou github_pat_..." />
 
       <label>Repositório (dono/nome)</label>
@@ -228,7 +295,10 @@
       <label>Pasta dos scripts no GitHub</label>
       <input type="text" id="folderPath" value="www/js" />
 
-      <label>Modelo Gemini</label>
+      <label>Chave da API do Gemini (só para aba IA Automática)</label>
+      <input type="password" id="geminiKey" placeholder="AIzaSy..." />
+
+      <label>Modelo Gemini (só para aba IA Automática)</label>
       <select id="modelName">
         <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite (Rápido e cota alta)</option>
         <option value="gemini-3.5-flash">gemini-3.5-flash (Equilibrado)</option>
@@ -237,21 +307,52 @@
 
       <div class="row">
         <button class="secondary" onclick="saveConfig()">Salvar Chaves</button>
-        <button onclick="loadRepoFiles()">Carregar Arquivos</button>
+        <button onclick="loadRepoFiles()">🔄 Carregar Arquivos</button>
       </div>
     </details>
-    <div id="filesList" class="file-pills"></div>
   </div>
 
-  <!-- COMANDO + MÚLTIPLOS PRINTS -->
-  <div class="card">
+  <!-- ABAS DE TRABALHO -->
+  <div class="tabs">
+    <button type="button" class="tab-btn active" id="tabBtnManual" onclick="switchTab('manual')">
+      ✂️ Colar Patch (Você + Chat)
+    </button>
+    <button type="button" class="tab-btn" id="tabBtnAuto" onclick="switchTab('auto')">
+      🤖 IA Automática (Prints)
+    </button>
+  </div>
+
+  <!-- ABA 1: COLAR PATCH CIRÚRGICO -->
+  <div class="card" id="panelManual">
+    <div class="hint-box">
+      <strong>Como usar:</strong> Clique nos arquivos abaixo que deseja editar (ex: <code>car.js</code>, <code>save.js</code>) para abrir o quadrinho de cada um e cole o trecho que o Gemini enviou no chat.
+    </div>
+
+    <label>1. Escolha um ou mais arquivos para editar:</label>
+    <div id="manualFileChips" class="file-selector-grid">
+      <span style="font-size:0.8rem; color:var(--muted);">Clique em "Carregar Arquivos" acima primeiro...</span>
+    </div>
+
+    <!-- Quadrinhos dinâmicos dos arquivos selecionados -->
+    <div id="manualSlotsContainer"></div>
+
+    <div class="row">
+      <button type="button" class="secondary" onclick="autoDistributePaste()">📋 Colar Pacote Multi-Arquivos</button>
+      <button type="button" onclick="validateManualPatches()">1. Validar e Preparar Patch</button>
+    </div>
+
+    <div id="statusBoxManual" class="status"></div>
+  </div>
+
+  <!-- ABA 2: IA AUTOMÁTICA + PRINTS -->
+  <div class="card" id="panelAuto" style="display:none;">
     <label>Arquivo alvo que será editado</label>
     <select id="targetFile">
       <option value="AUTO">🤖 Automático (IA escolhe e edita vários arquivos se precisar)</option>
     </select>
 
     <label>O que você quer mudar ou corrigir no jogo?</label>
-    <textarea id="promptInput" placeholder="Ex: Quero que as portas, capô, porta-malas e rodas fiquem no chão da garagem, e as peças e recipientes do motor fiquem na bancada."></textarea>
+    <textarea id="promptInput" placeholder="Ex: Quero que as portas, capô, porta-malas e rodas fiquem no chão da garagem..."></textarea>
 
     <div class="media-box">
       <input type="file" id="mediaInput" accept="image/*" multiple style="display:none;" onchange="handleMediaSelect(event)" />
@@ -271,18 +372,18 @@
     <div class="row">
       <button id="btnGenerate" onclick="runGemini()">1. Analisar e Gerar Alterações</button>
     </div>
-    <div id="statusBox" class="status"></div>
+    <div id="statusBoxAuto" class="status"></div>
   </div>
 
-  <!-- REVISÃO E ENVIO -->
+  <!-- REVISÃO E ENVIO (COMPARTILHADO ENTRE AS DUAS ABAS) -->
   <div class="card" id="previewCard" style="display:none;">
-    <strong style="color: var(--green);">O que a IA identificou e alterou:</strong>
+    <strong style="color: var(--green);">Resumo da Alteração Pronta:</strong>
     <p id="aiSummary" style="font-size: 0.9rem; margin: 6px 0 8px;"></p>
 
     <div id="editedFilesBadges"></div>
 
     <label>Mensagem do Commit no GitHub</label>
-    <input type="text" id="commitMsg" value="Atualização via Gemini Dev Bridge" />
+    <input type="text" id="commitMsg" value="Atualização cirúrgica via Wallen Dev Bridge" />
 
     <label>Trechos Modificados (Prévia)</label>
     <div id="codePreviewsContainer"></div>
@@ -290,12 +391,16 @@
     <div class="row">
       <button id="btnPush" onclick="pushToGitHub()">2. Salvar Direto no GitHub (Commit)</button>
     </div>
+    <div id="statusBoxPush" class="status"></div>
   </div>
 
 <script>
-  let loadedFiles = {};
+  let loadedFiles = {}; // { path: { content, sha, name } }
   let pendingChanges = []; // [{ path, codigoCompleto, diffPreview }]
   let selectedMediaFiles = [];
+  let selectedManualPaths = new Set();
+  let manualDrafts = {}; // { path: string }
+  let activeTab = "manual";
 
   window.onload = () => {
     ["geminiKey", "githubToken", "repoName", "folderPath"].forEach(id => {
@@ -309,11 +414,20 @@
       localStorage.setItem("wdb_modelName", "gemini-3.5-flash-lite");
     }
 
-    if (localStorage.getItem("wdb_geminiKey") && localStorage.getItem("wdb_githubToken")) {
+    if (localStorage.getItem("wdb_githubToken")) {
       document.getElementById("configDetails").open = false;
       loadRepoFiles();
     }
   };
+
+  function switchTab(tab) {
+    activeTab = tab;
+    document.getElementById("tabBtnManual").classList.toggle("active", tab === "manual");
+    document.getElementById("tabBtnAuto").classList.toggle("active", tab === "auto");
+    document.getElementById("panelManual").style.display = tab === "manual" ? "block" : "none";
+    document.getElementById("panelAuto").style.display = tab === "auto" ? "block" : "none";
+    document.getElementById("previewCard").style.display = "none";
+  }
 
   function saveConfig() {
     ["geminiKey", "githubToken", "repoName", "folderPath", "modelName"].forEach(id => {
@@ -322,8 +436,10 @@
     setStatus("Configurações salvas no navegador!");
   }
 
-  function setStatus(msg, isError = false) {
-    const el = document.getElementById("statusBox");
+  function setStatus(msg, isError = false, boxId = null) {
+    const targetId = boxId || (activeTab === "manual" ? "statusBoxManual" : "statusBoxAuto");
+    const el = document.getElementById(targetId);
+    if (!el) return;
     el.textContent = msg;
     el.className = isError ? "status error" : "status";
   }
@@ -335,16 +451,357 @@
     return decodeURIComponent(escape(atob(b64.replace(/\n/g, ""))));
   }
 
+  // ==================== CARREGAMENTO GITHUB ====================
+  async function loadRepoFiles() {
+    saveConfig();
+    const token = document.getElementById("githubToken").value.trim();
+    const repo = document.getElementById("repoName").value.trim();
+    const folder = document.getElementById("folderPath").value.trim();
+
+    if (!token || !repo) {
+      return setStatus("Preencha o Token do GitHub e o repositório.", true);
+    }
+
+    setStatus("Lendo arquivos do GitHub...");
+    try {
+      const res = await fetch(`https://api.github.com/repos/${repo}/contents/${folder}`, {
+        headers: {
+          "Authorization": `Bearer ${token}`,
+          "Accept": "application/vnd.github+json"
+        }
+      });
+      if (!res.ok) throw new Error(`Erro GitHub (${res.status}): verifique o token ou o caminho.`);
+      const items = await res.json();
+
+      loadedFiles = {};
+      const select = document.getElementById("targetFile");
+      select.innerHTML = '<option value="AUTO">🤖 Automático (IA escolhe e edita vários arquivos se precisar)</option>';
+
+      const codeFiles = items.filter(f => f.type === "file" && (f.name.endsWith(".js") || f.name.endsWith(".html")));
+
+      for (const file of codeFiles) {
+        const fileRes = await fetch(file.url, {
+          headers: { "Authorization": `Bearer ${token}` }
+        });
+        const fileData = await fileRes.json();
+        const text = base64ToUtf8(fileData.content);
+
+        loadedFiles[file.path] = { content: text, sha: fileData.sha, name: file.name };
+
+        const opt = document.createElement("option");
+        opt.value = file.path;
+        opt.textContent = file.path;
+        select.appendChild(opt);
+      }
+
+      renderManualChips();
+      setStatus(`✅ ${codeFiles.length} arquivos carregados! Clique no arquivo que deseja editar.`);
+    } catch (err) {
+      setStatus(err.message, true);
+    }
+  }
+
+  // ==================== MODO MANUAL (CHIPS + SLOTS) ====================
+  function renderManualChips() {
+    const chipsContainer = document.getElementById("manualFileChips");
+    chipsContainer.innerHTML = "";
+
+    const entries = Object.entries(loadedFiles);
+    if (entries.length === 0) {
+      chipsContainer.innerHTML = '<span style="font-size:0.8rem; color:var(--muted);">Nenhum arquivo carregado.</span>';
+      return;
+    }
+
+    entries.forEach(([path, data]) => {
+      const chip = document.createElement("div");
+      const isSelected = selectedManualPaths.has(path);
+      const hasCode = !!(manualDrafts[path] && manualDrafts[path].trim());
+      chip.className = "file-chip" + (isSelected ? " selected" : "") + (hasCode ? " has-code" : "");
+      chip.textContent = (isSelected ? "✓ " : "+ ") + data.name;
+      chip.onclick = () => toggleManualFile(path);
+      chipsContainer.appendChild(chip);
+    });
+
+    renderManualSlots();
+  }
+
+  function toggleManualFile(path) {
+    if (selectedManualPaths.has(path)) {
+      selectedManualPaths.delete(path);
+    } else {
+      selectedManualPaths.add(path);
+    }
+    renderManualChips();
+  }
+
+  function renderManualSlots() {
+    const container = document.getElementById("manualSlotsContainer");
+    container.innerHTML = "";
+
+    selectedManualPaths.forEach(path => {
+      const info = loadedFiles[path];
+      if (!info) return;
+
+      const slot = document.createElement("div");
+      slot.className = "patch-slot";
+
+      const header = document.createElement("div");
+      header.className = "patch-slot-header";
+
+      const title = document.createElement("span");
+      title.className = "patch-slot-title";
+      title.textContent = `📄 ${path}`;
+
+      const closeBtn = document.createElement("button");
+      closeBtn.type = "button";
+      closeBtn.className = "danger";
+      closeBtn.textContent = "Fechar";
+      closeBtn.onclick = () => toggleManualFile(path);
+
+      header.appendChild(title);
+      header.appendChild(closeBtn);
+
+      const ta = document.createElement("textarea");
+      ta.className = "code-box";
+      ta.placeholder = `Cole aqui o bloco <<<BUSCAR>>> ... <<<SUBSTITUIR>>> (ou o código) para ${info.name}...`;
+      ta.value = manualDrafts[path] || "";
+      ta.oninput = (e) => {
+        manualDrafts[path] = e.target.value;
+        // Atualiza cor do chip se tiver conteúdo
+        renderManualChipsWithoutLosingFocus(path);
+      };
+
+      slot.appendChild(header);
+      slot.appendChild(ta);
+      container.appendChild(slot);
+    });
+  }
+
+  function renderManualChipsWithoutLosingFocus(activePath) {
+    const chipsContainer = document.getElementById("manualFileChips");
+    const chips = chipsContainer.querySelectorAll(".file-chip");
+    const entries = Object.entries(loadedFiles);
+    entries.forEach(([path, data], idx) => {
+      const chip = chips[idx];
+      if (!chip) return;
+      const isSelected = selectedManualPaths.has(path);
+      const hasCode = !!(manualDrafts[path] && manualDrafts[path].trim());
+      chip.className = "file-chip" + (isSelected ? " selected" : "") + (hasCode ? " has-code" : "");
+    });
+  }
+
+  // Interpreta os marcadores <<<BUSCAR>>> / <<<SUBSTITUIR>>> / <<<FIM>>>
+  function parsePatchBlocks(rawText) {
+    const text = rawText.trim();
+    if (!text) return [];
+
+    // Formato estruturado <<<BUSCAR>>> ... <<<SUBSTITUIR>>> ... <<<FIM>>>
+    const blockRegex = /<<<BUSCAR>>>\s*\n?([\s\S]*?)\n?<<<SUBSTITUIR>>>\s*\n?([\s\S]*?)\n?<<<FIM>>>/g;
+    const matches = [...text.matchAll(blockRegex)];
+    if (matches.length > 0) {
+      return matches.map(m => ({
+        buscar: m[1],
+        substituirPor: m[2]
+      }));
+    }
+
+    // Formato alternativo Git conflict: <<<<<<< ... ======= ... >>>>>>>
+    const gitRegex = /<<<<<<<[^\n]*\n([\s\S]*?)\n=======\n([\s\S]*?)\n>>>>>>>[^\n]*/g;
+    const gitMatches = [...text.matchAll(gitRegex)];
+    if (gitMatches.length > 0) {
+      return gitMatches.map(m => ({
+        buscar: m[1],
+        substituirPor: m[2]
+      }));
+    }
+
+    // Se colou um JSON no formato { "substituicoes": [...] }
+    if (text.startsWith("{")) {
+      try {
+        const obj = JSON.parse(text);
+        if (Array.isArray(obj.substituicoes)) return obj.substituicoes;
+      } catch (e) {}
+    }
+
+    throw new Error("Formato não reconhecido. Cole o bloco completo com <<<BUSCAR>>>, <<<SUBSTITUIR>>> e <<<FIM>>>.");
+  }
+
+  // Permite colar um pacote com vários arquivos de uma vez (ex: === ARQUIVO: www/js/car.js ===)
+  async function autoDistributePaste() {
+    if (Object.keys(loadedFiles).length === 0) {
+      return setStatus("Carregue os arquivos do GitHub primeiro.", true, "statusBoxManual");
+    }
+    let pasted = "";
+    try {
+      pasted = await navigator.clipboard.readText();
+    } catch (e) {
+      pasted = prompt("Cole aqui o pacote completo com os arquivos:") || "";
+    }
+    if (!pasted.trim()) return;
+
+    const fileHeaderRegex = /===\s*ARQUIVO:\s*([^\s=]+)\s*===/g;
+    const headers = [...pasted.matchAll(fileHeaderRegex)];
+
+    if (headers.length === 0) {
+      return setStatus("Nenhum marcador === ARQUIVO: ... === encontrado na área de transferência. Selecione o arquivo acima e cole na caixinha dele.", true, "statusBoxManual");
+    }
+
+    let count = 0;
+    for (let i = 0; i < headers.length; i++) {
+      const rawName = headers[i][1].trim();
+      const startIdx = headers[i].index + headers[i][0].length;
+      const endIdx = (i + 1 < headers.length) ? headers[i + 1].index : pasted.length;
+      const chunk = pasted.slice(startIdx, endIdx).trim();
+
+      // Encontra o path correspondente em loadedFiles (aceita "car.js" ou "www/js/car.js")
+      const matchedPath = Object.keys(loadedFiles).find(p => p === rawName || p.endsWith("/" + rawName));
+      if (matchedPath && chunk) {
+        selectedManualPaths.add(matchedPath);
+        manualDrafts[matchedPath] = chunk;
+        count++;
+      }
+    }
+
+    renderManualChips();
+    setStatus(`✅ Pacote distribuído automaticamente em ${count} arquivo(s)! Clique em "1. Validar e Preparar Patch".`, false, "statusBoxManual");
+  }
+
+  function validateManualPatches() {
+    if (Object.keys(loadedFiles).length === 0) {
+      return setStatus("Carregue os arquivos do GitHub primeiro.", true, "statusBoxManual");
+    }
+
+    const activePaths = Array.from(selectedManualPaths).filter(p => manualDrafts[p] && manualDrafts[p].trim());
+    if (activePaths.length === 0) {
+      return setStatus("Selecione pelo menos um arquivo e cole o trecho de alteração.", true, "statusBoxManual");
+    }
+
+    try {
+      pendingChanges = [];
+      let totalBlocks = 0;
+
+      for (const path of activePaths) {
+        const rawBlock = manualDrafts[path];
+        const patches = parsePatchBlocks(rawBlock);
+        const newFullCode = applyPatches(loadedFiles[path].content, patches);
+        totalBlocks += patches.length;
+
+        const previewText = patches
+          .map((s, idx) => `--- Bloco ${idx + 1} em ${path} ---\n${s.substituirPor}`)
+          .join("\n\n");
+
+        pendingChanges.push({
+          path,
+          codigoCompleto: newFullCode,
+          diffPreview: previewText
+        });
+      }
+
+      showPreviewCard(
+        `Patch validado com sucesso! ${totalBlocks} bloco(s) encontrado(s) e aplicado(s) em ${pendingChanges.length} arquivo(s).`,
+        `Atualização cirúrgica (${pendingChanges.map(c => loadedFiles[c.path].name).join(", ")})`
+      );
+      setStatus(`✅ Tudo certo! Confira a prévia abaixo e clique em "2. Salvar Direto no GitHub".`, false, "statusBoxManual");
+    } catch (err) {
+      document.getElementById("previewCard").style.display = "none";
+      setStatus("Erro ao validar patch: " + err.message, true, "statusBoxManual");
+    }
+  }
+
+  // ==================== MOTOR DE SUBSTITUIÇÃO CIRÚRGICA ====================
+  function applyPatches(originalText, patches) {
+    let updated = originalText;
+    let appliedCount = 0;
+
+    for (const p of patches) {
+      if (!p.buscar) continue;
+
+      if (updated.includes(p.buscar)) {
+        updated = updated.replace(p.buscar, p.substituirPor);
+        appliedCount++;
+        continue;
+      }
+
+      // 2ª tentativa: normaliza quebras de linha (\r\n -> \n)
+      const normOrig = updated.replace(/\r\n/g, "\n");
+      const normSearch = p.buscar.replace(/\r\n/g, "\n");
+      if (normOrig.includes(normSearch)) {
+        updated = normOrig.replace(normSearch, p.substituirPor.replace(/\r\n/g, "\n"));
+        appliedCount++;
+        continue;
+      }
+
+      // 3ª tentativa: ignora espaços extras no início/fim de cada linha (tolerante a indentação)
+      const origLines = normOrig.split("\n");
+      const searchLines = normSearch.split("\n").map(l => l.trim()).filter((l, idx, arr) => !(idx === 0 && l === "") && !(idx === arr.length - 1 && l === ""));
+
+      if (searchLines.length > 0) {
+        let foundStart = -1;
+        for (let i = 0; i <= origLines.length - searchLines.length; i++) {
+          let match = true;
+          for (let j = 0; j < searchLines.length; j++) {
+            if (origLines[i + j].trim() !== searchLines[j]) {
+              match = false;
+              break;
+            }
+          }
+          if (match) {
+            foundStart = i;
+            break;
+          }
+        }
+
+        if (foundStart !== -1) {
+          const before = origLines.slice(0, foundStart);
+          const after = origLines.slice(foundStart + searchLines.length);
+          const repLines = p.substituirPor.replace(/\r\n/g, "\n").split("\n");
+          updated = [...before, ...repLines, ...after].join("\n");
+          appliedCount++;
+          continue;
+        }
+      }
+
+      throw new Error(`Trecho não encontrado no arquivo:\n"${p.buscar.trim().slice(0, 90)}..."`);
+    }
+
+    if (appliedCount === 0) {
+      throw new Error("Nenhuma alteração pôde ser aplicada.");
+    }
+    return updated;
+  }
+
+  function showPreviewCard(summaryText, defaultCommit) {
+    document.getElementById("aiSummary").textContent = summaryText;
+    document.getElementById("commitMsg").value = defaultCommit;
+
+    const badgesEl = document.getElementById("editedFilesBadges");
+    const previewsEl = document.getElementById("codePreviewsContainer");
+    badgesEl.innerHTML = "";
+    previewsEl.innerHTML = "";
+
+    pendingChanges.forEach(item => {
+      const badge = document.createElement("span");
+      badge.className = "edited-badge";
+      badge.textContent = "✏️ " + item.path;
+      badgesEl.appendChild(badge);
+
+      const pre = document.createElement("pre");
+      pre.textContent = item.diffPreview;
+      previewsEl.appendChild(pre);
+    });
+
+    document.getElementById("previewCard").style.display = "block";
+    document.getElementById("statusBoxPush").textContent = "";
+    document.getElementById("previewCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  // ==================== MODO AUTOMÁTICO (GEMINI API + PRINTS) ====================
   function handleMediaSelect(event) {
     const files = Array.from(event.target.files || []);
     if (files.length === 0) return;
-
     files.forEach(file => {
-      if (file.type.startsWith("image/")) {
-        selectedMediaFiles.push(file);
-      }
+      if (file.type.startsWith("image/")) selectedMediaFiles.push(file);
     });
-
     event.target.value = "";
     renderMediaGrid();
   }
@@ -378,20 +835,16 @@
     selectedMediaFiles.forEach((file, idx) => {
       const item = document.createElement("div");
       item.className = "media-item";
-
       const img = document.createElement("img");
       img.src = URL.createObjectURL(file);
-
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "remove-one";
       btn.textContent = "×";
       btn.onclick = () => removeMediaAt(idx);
-
       const tag = document.createElement("div");
       tag.className = "media-tag";
       tag.textContent = `Print ${idx + 1}: ${file.name}`;
-
       item.appendChild(img);
       item.appendChild(btn);
       item.appendChild(tag);
@@ -429,98 +882,15 @@
     });
   }
 
-  async function loadRepoFiles() {
-    saveConfig();
-    const token = document.getElementById("githubToken").value.trim();
-    const repo = document.getElementById("repoName").value.trim();
-    const folder = document.getElementById("folderPath").value.trim();
-
-    if (!token || !repo) {
-      return setStatus("Preencha o Token do GitHub e o repositório.", true);
-    }
-
-    setStatus("Lendo arquivos do GitHub...");
-    try {
-      const res = await fetch(`https://api.github.com/repos/${repo}/contents/${folder}`, {
-        headers: {
-          "Authorization": `Bearer ${token}`,
-          "Accept": "application/vnd.github+json"
-        }
-      });
-      if (!res.ok) throw new Error(`Erro GitHub (${res.status}): verifique o token ou o caminho.`);
-      const items = await res.json();
-
-      loadedFiles = {};
-      const select = document.getElementById("targetFile");
-      const pills = document.getElementById("filesList");
-      select.innerHTML = '<option value="AUTO">🤖 Automático (IA escolhe e edita vários arquivos se precisar)</option>';
-      pills.innerHTML = "";
-
-      const codeFiles = items.filter(f => f.type === "file" && (f.name.endsWith(".js") || f.name.endsWith(".html")));
-
-      for (const file of codeFiles) {
-        const fileRes = await fetch(file.url, {
-          headers: { "Authorization": `Bearer ${token}` }
-        });
-        const fileData = await fileRes.json();
-        const text = base64ToUtf8(fileData.content);
-
-        loadedFiles[file.path] = { content: text, sha: fileData.sha, name: file.name };
-
-        const opt = document.createElement("option");
-        opt.value = file.path;
-        opt.textContent = file.path;
-        select.appendChild(opt);
-
-        const pill = document.createElement("span");
-        pill.className = "pill active";
-        pill.textContent = file.name;
-        pills.appendChild(pill);
-      }
-
-      setStatus(`✅ ${codeFiles.length} arquivos carregados! Modo rápido por blocos ativado.`);
-    } catch (err) {
-      setStatus(err.message, true);
-    }
-  }
-
-  // Aplica substituições exatas no texto original
-  function applyPatches(originalText, patches) {
-    let updated = originalText;
-    let appliedCount = 0;
-
-    for (const p of patches) {
-      if (!p.buscar) continue;
-      if (updated.includes(p.buscar)) {
-        updated = updated.replace(p.buscar, p.substituirPor);
-        appliedCount++;
-      } else {
-        // Tenta normalizando quebras de linha (\r\n vs \n)
-        const normOrig = updated.replace(/\r\n/g, "\n");
-        const normSearch = p.buscar.replace(/\r\n/g, "\n");
-        if (normOrig.includes(normSearch)) {
-          updated = normOrig.replace(normSearch, p.substituirPor);
-          appliedCount++;
-        } else {
-          throw new Error(`Não foi possível localizar um trecho exato no código para substituir:\n"${p.buscar.slice(0, 80)}..."`);
-        }
-      }
-    }
-    if (appliedCount === 0) {
-      throw new Error("Nenhuma alteração pôde ser aplicada.");
-    }
-    return updated;
-  }
-
   async function runGemini() {
     const geminiKey = document.getElementById("geminiKey").value.trim();
     const model = document.getElementById("modelName").value;
     const targetChoice = document.getElementById("targetFile").value;
     const userPrompt = document.getElementById("promptInput").value.trim();
 
-    if (!geminiKey) return setStatus("Insira sua Chave da API do Gemini.", true);
-    if (Object.keys(loadedFiles).length === 0) return setStatus("Carregue os arquivos do repositório primeiro.", true);
-    if (!userPrompt && selectedMediaFiles.length === 0) return setStatus("Escreva um comando ou anexe pelo menos um print.", true);
+    if (!geminiKey) return setStatus("Insira sua Chave da API do Gemini.", true, "statusBoxAuto");
+    if (Object.keys(loadedFiles).length === 0) return setStatus("Carregue os arquivos do repositório primeiro.", true, "statusBoxAuto");
+    if (!userPrompt && selectedMediaFiles.length === 0) return setStatus("Escreva um comando ou anexe pelo menos um print.", true, "statusBoxAuto");
 
     const btn = document.getElementById("btnGenerate");
     btn.disabled = true;
@@ -558,24 +928,18 @@ Responda ESTRITAMENTE em JSON válido neste formato:
   ]
 }`;
 
-    const fullPrompt = `${allFilesText}
-
-=== PEDIDO DO CRIADOR ===
-${userPrompt || "Analise os prints anexados em sequência e corrija os problemas visuais ou funcionais encontrados."}`;
+    const fullPrompt = `${allFilesText}\n\n=== PEDIDO DO CRIADOR ===\n${userPrompt || "Analise os prints anexados em sequência e corrija os problemas visuais ou funcionais encontrados."}`;
 
     try {
       const userParts = [{ text: fullPrompt }];
-
       if (selectedMediaFiles.length > 0) {
-        setStatus(`🖼️ Analisando ${selectedMediaFiles.length} print(s) e os 9 arquivos do jogo...`);
+        setStatus(`🖼️ Analisando ${selectedMediaFiles.length} print(s)...`, false, "statusBoxAuto");
         for (const file of selectedMediaFiles) {
           const b64 = await compressImageToBase64(file);
-          userParts.push({
-            inline_data: { mime_type: "image/jpeg", data: b64 }
-          });
+          userParts.push({ inline_data: { mime_type: "image/jpeg", data: b64 } });
         }
       } else {
-        setStatus(`🧠 ${model} analisando os 9 arquivos do jogo...`);
+        setStatus(`🧠 ${model} analisando os arquivos...`, false, "statusBoxAuto");
       }
 
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`, {
@@ -595,10 +959,8 @@ ${userPrompt || "Analise os prints anexados em sequência e corrija os problemas
       const data = await res.json();
       if (!res.ok) throw new Error(data.error?.message || "Erro na API do Gemini");
 
-      const candidate = data.candidates?.[0];
-      if (!candidate) throw new Error("Nenhuma resposta retornada pela IA.");
-
-      const rawText = candidate.content.parts[0].text;
+      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!rawText) throw new Error("Nenhuma resposta retornada pela IA.");
       const parsed = JSON.parse(rawText);
 
       pendingChanges = [];
@@ -617,37 +979,19 @@ ${userPrompt || "Analise os prints anexados em sequência e corrija os problemas
       }
 
       if (pendingChanges.length === 0) {
-        throw new Error("Nenhuma alteração válida foi gerada. Tente detalhar melhor o pedido.");
+        throw new Error("Nenhuma alteração válida foi gerada.");
       }
 
-      document.getElementById("aiSummary").textContent = parsed.resumo;
-      document.getElementById("commitMsg").value = parsed.commitMessage || "Atualização via Gemini";
-
-      const badgesEl = document.getElementById("editedFilesBadges");
-      const previewsEl = document.getElementById("codePreviewsContainer");
-      badgesEl.innerHTML = "";
-      previewsEl.innerHTML = "";
-
-      pendingChanges.forEach(item => {
-        const badge = document.createElement("span");
-        badge.className = "edited-badge";
-        badge.textContent = "✏️ " + item.path;
-        badgesEl.appendChild(badge);
-
-        const pre = document.createElement("pre");
-        pre.textContent = item.diffPreview;
-        previewsEl.appendChild(pre);
-      });
-
-      document.getElementById("previewCard").style.display = "block";
-      setStatus(`✅ Sucesso! ${pendingChanges.length} arquivo(s) pronto(s) para salvar no GitHub.`);
+      showPreviewCard(parsed.resumo, parsed.commitMessage || "Atualização via Gemini");
+      setStatus(`✅ Sucesso! ${pendingChanges.length} arquivo(s) pronto(s) para salvar.`, false, "statusBoxAuto");
     } catch (err) {
-      setStatus("Erro: " + err.message, true);
+      setStatus("Erro: " + err.message, true, "statusBoxAuto");
     } finally {
       btn.disabled = false;
     }
   }
 
+  // ==================== ENVIO PARA O GITHUB ====================
   async function pushToGitHub() {
     const token = document.getElementById("githubToken").value.trim();
     const repo = document.getElementById("repoName").value.trim();
@@ -657,7 +1001,7 @@ ${userPrompt || "Analise os prints anexados em sequência e corrija os problemas
 
     const btn = document.getElementById("btnPush");
     btn.disabled = true;
-    setStatus("🚀 Salvando alterações direto no GitHub...");
+    setStatus("🚀 Salvando alterações direto no GitHub...", false, "statusBoxPush");
 
     try {
       let updatedNames = [];
@@ -682,12 +1026,17 @@ ${userPrompt || "Analise os prints anexados em sequência e corrija os problemas
         loadedFiles[item.path].sha = data.content.sha;
         loadedFiles[item.path].content = item.codigoCompleto;
         updatedNames.push(item.path);
+
+        // Limpa rascunho já enviado daquele arquivo
+        delete manualDrafts[item.path];
+        selectedManualPaths.delete(item.path);
       }
 
+      renderManualChips();
       clearAllMedia();
-      setStatus(`🎉 Sucesso! Arquivo(s) atualizado(s) no GitHub:\n• ${updatedNames.join("\n• ")}`);
+      setStatus(`🎉 Sucesso! Arquivo(s) atualizado(s) no GitHub:\n• ${updatedNames.join("\n• ")}`, false, "statusBoxPush");
     } catch (err) {
-      setStatus("Erro ao salvar no GitHub: " + err.message, true);
+      setStatus("Erro ao salvar no GitHub: " + err.message, true, "statusBoxPush");
     } finally {
       btn.disabled = false;
     }
