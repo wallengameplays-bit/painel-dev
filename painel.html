@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wallen Dev Bridge v6.0 - Cirurgia + Extrator + GitHub</title>
+  <title>Wallen Dev Bridge v6.1 - Cirurgia + Extrator + GitHub</title>
   <style>
     :root {
       --bg: #0b0f0c;
@@ -309,7 +309,7 @@
 </head>
 <body>
 
-  <h1>⚡ Wallen Dev Bridge v6.0</h1>
+  <h1>⚡ Wallen Dev Bridge v6.1</h1>
 
   <!-- CONFIGURAÇÃO -->
   <div class="card">
@@ -409,7 +409,8 @@
       <div id="extractMetaInfo" class="extract-meta"></div>
       <textarea id="extractedCodeOutput" class="code-box" readonly style="margin-top:6px; min-height:180px;"></textarea>
       <div class="row">
-        <button type="button" onclick="copyExtractedSnippet()">📋 Copiar Trecho para o Gemini</button>
+        <button type="button" class="secondary" onclick="copyExtractedSnippet()">📋 Copiar Este</button>
+        <button type="button" id="btnCopyAllExtracted" onclick="copyAllExtractedSnippets()" style="display:none;">📑 Copiar TODOS</button>
       </div>
     </div>
   </div>
@@ -781,6 +782,12 @@
     const current = extractedMatches[activeMatchIndex];
     metaEl.textContent = `📌 ${current.type} • Linhas ${current.startLine} até ${current.endLine} (${loadedFiles[selectedExtractPath].name})`;
     outputEl.value = current.code;
+
+    const btnAll = document.getElementById("btnCopyAllExtracted");
+    if (btnAll) {
+      btnAll.textContent = `📑 Copiar TODOS (${extractedMatches.length})`;
+      btnAll.style.display = extractedMatches.length > 1 ? "block" : "none";
+    }
   }
 
   async function copyExtractedSnippet() {
@@ -797,6 +804,27 @@
       ta.select();
       document.execCommand("copy");
       setStatus("✅ Trecho selecionado e copiado! Cole no chat para o Gemini.", false, "statusBoxExtract");
+    }
+  }
+
+  async function copyAllExtractedSnippets() {
+    if (!extractedMatches || extractedMatches.length === 0) return;
+
+    const allFormatted = extractedMatches
+      .map((m, idx) => `=== TRECHO ${idx + 1}/${extractedMatches.length} DE ${selectedExtractPath} (Linhas ${m.startLine}-${m.endLine}) ===\n\`\`\`javascript\n${m.code}\n\`\`\``)
+      .join("\n\n");
+
+    try {
+      await navigator.clipboard.writeText(allFormatted);
+      setStatus(`✅ Todos os ${extractedMatches.length} trechos copiados! Agora é só colar no chat.`, false, "statusBoxExtract");
+    } catch (e) {
+      const tempTa = document.createElement("textarea");
+      tempTa.value = allFormatted;
+      document.body.appendChild(tempTa);
+      tempTa.select();
+      document.execCommand("copy");
+      document.body.removeChild(tempTa);
+      setStatus(`✅ Todos os ${extractedMatches.length} trechos copiados!`, false, "statusBoxExtract");
     }
   }
 
