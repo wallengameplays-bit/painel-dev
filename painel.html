@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wallen Dev Bridge v5.0 - Cirurgia + GitHub</title>
+  <title>Wallen Dev Bridge v6.0 - Cirurgia + Extrator + GitHub</title>
   <style>
     :root {
       --bg: #0b0f0c;
@@ -105,18 +105,19 @@
     }
     .tabs {
       display: flex;
-      gap: 8px;
+      gap: 6px;
       margin-bottom: 14px;
     }
     .tab-btn {
       flex: 1;
-      padding: 11px 8px;
+      padding: 10px 6px;
       border-radius: 10px;
       background: #111813;
       color: var(--muted);
       border: 1px solid var(--border);
       font-weight: 700;
-      font-size: 0.88rem;
+      font-size: 0.82rem;
+      line-height: 1.25;
     }
     .tab-btn.active {
       background: #142b1b;
@@ -200,6 +201,7 @@
       color: #b8d8c2;
       border-radius: 4px;
       margin-bottom: 10px;
+      line-height: 1.4;
     }
     .media-box {
       margin-top: 10px;
@@ -275,11 +277,39 @@
       font-weight: 600;
       margin: 4px 4px 4px 0;
     }
+    .match-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 8px 0;
+    }
+    .match-pill {
+      padding: 6px 10px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      border-radius: 6px;
+      background: #111a14;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      flex: 0 0 auto;
+    }
+    .match-pill.active {
+      background: #142b1b;
+      color: var(--green);
+      border-color: var(--green);
+    }
+    .extract-meta {
+      font-size: 0.78rem;
+      color: var(--warn);
+      margin-top: 8px;
+      font-weight: 600;
+    }
   </style>
 </head>
 <body>
 
-  <h1>⚡ Wallen Dev Bridge v5.0</h1>
+  <h1>⚡ Wallen Dev Bridge v6.0</h1>
 
   <!-- CONFIGURAÇÃO -->
   <div class="card">
@@ -315,10 +345,13 @@
   <!-- ABAS DE TRABALHO -->
   <div class="tabs">
     <button type="button" class="tab-btn active" id="tabBtnManual" onclick="switchTab('manual')">
-      ✂️ Colar Patch (Você + Chat)
+      ✂️ Colar Patch
+    </button>
+    <button type="button" class="tab-btn" id="tabBtnExtract" onclick="switchTab('extract')">
+      🔍 Extrair Trecho
     </button>
     <button type="button" class="tab-btn" id="tabBtnAuto" onclick="switchTab('auto')">
-      🤖 IA Automática (Prints)
+      🤖 IA Prints
     </button>
   </div>
 
@@ -344,7 +377,44 @@
     <div id="statusBoxManual" class="status"></div>
   </div>
 
-  <!-- ABA 2: IA AUTOMÁTICA + PRINTS -->
+  <!-- ABA 2: EXTRAIR TRECHO PARA O GEMINI -->
+  <div class="card" id="panelExtract" style="display:none;">
+    <div class="hint-box">
+      <strong>Como funciona:</strong> Quando o Gemini pedir um trecho (ex: <code>car.js | buildCar</code>), cole o comando abaixo ou escolha o arquivo e digite a palavra-chave. O site extrai a função inteira sem cortar nada e deixa pronta para você copiar!
+    </div>
+
+    <label>⚡ Opção Rápida: Cole o comando do Gemini (ex: car.js | buildCar)</label>
+    <div class="row" style="margin-top:4px;">
+      <input type="text" id="quickCmdInput" placeholder="Ex: car.js | buildCar" oninput="parseQuickCommand(this.value)" />
+      <button type="button" class="secondary" style="flex:0 0 auto; padding:10px 14px;" onclick="pasteQuickCommand()">📋 Colar</button>
+    </div>
+
+    <label>Ou escolha o arquivo JS manualmente:</label>
+    <div id="extractFileChips" class="file-selector-grid">
+      <span style="font-size:0.8rem; color:var(--muted);">Clique em "Carregar Arquivos" acima primeiro...</span>
+    </div>
+
+    <label>Palavra-chave, função ou variável para buscar:</label>
+    <input type="text" id="extractQueryInput" placeholder="Ex: buildCar, hasCooling, drainPlug, updatePlayer..." onkeydown="if(event.key==='Enter') extractSnippet()" />
+
+    <div class="row">
+      <button type="button" onclick="extractSnippet()">🔍 Buscar e Extrair Trecho</button>
+    </div>
+
+    <div id="statusBoxExtract" class="status"></div>
+
+    <!-- Resultado da Extração -->
+    <div id="extractResultBox" style="display:none; margin-top:12px;">
+      <div id="extractMatchPills" class="match-pills"></div>
+      <div id="extractMetaInfo" class="extract-meta"></div>
+      <textarea id="extractedCodeOutput" class="code-box" readonly style="margin-top:6px; min-height:180px;"></textarea>
+      <div class="row">
+        <button type="button" onclick="copyExtractedSnippet()">📋 Copiar Trecho para o Gemini</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ABA 3: IA AUTOMÁTICA + PRINTS -->
   <div class="card" id="panelAuto" style="display:none;">
     <label>Arquivo alvo que será editado</label>
     <select id="targetFile">
@@ -375,7 +445,7 @@
     <div id="statusBoxAuto" class="status"></div>
   </div>
 
-  <!-- REVISÃO E ENVIO (COMPARTILHADO ENTRE AS DUAS ABAS) -->
+  <!-- REVISÃO E ENVIO (COMPARTILHADO) -->
   <div class="card" id="previewCard" style="display:none;">
     <strong style="color: var(--green);">Resumo da Alteração Pronta:</strong>
     <p id="aiSummary" style="font-size: 0.9rem; margin: 6px 0 8px;"></p>
@@ -402,6 +472,11 @@
   let manualDrafts = {}; // { path: string }
   let activeTab = "manual";
 
+  // Estado da aba Extrator
+  let selectedExtractPath = null;
+  let extractedMatches = []; // [{ startLine, endLine, code, type }]
+  let activeMatchIndex = 0;
+
   window.onload = () => {
     ["geminiKey", "githubToken", "repoName", "folderPath"].forEach(id => {
       const saved = localStorage.getItem("wdb_" + id);
@@ -423,10 +498,16 @@
   function switchTab(tab) {
     activeTab = tab;
     document.getElementById("tabBtnManual").classList.toggle("active", tab === "manual");
+    document.getElementById("tabBtnExtract").classList.toggle("active", tab === "extract");
     document.getElementById("tabBtnAuto").classList.toggle("active", tab === "auto");
+
     document.getElementById("panelManual").style.display = tab === "manual" ? "block" : "none";
+    document.getElementById("panelExtract").style.display = tab === "extract" ? "block" : "none";
     document.getElementById("panelAuto").style.display = tab === "auto" ? "block" : "none";
-    document.getElementById("previewCard").style.display = "none";
+
+    if (tab !== "manual" && tab !== "auto") {
+      document.getElementById("previewCard").style.display = "none";
+    }
   }
 
   function saveConfig() {
@@ -437,7 +518,8 @@
   }
 
   function setStatus(msg, isError = false, boxId = null) {
-    const targetId = boxId || (activeTab === "manual" ? "statusBoxManual" : "statusBoxAuto");
+    const defaultBox = activeTab === "manual" ? "statusBoxManual" : (activeTab === "extract" ? "statusBoxExtract" : "statusBoxAuto");
+    const targetId = boxId || defaultBox;
     const el = document.getElementById(targetId);
     if (!el) return;
     el.textContent = msg;
@@ -495,9 +577,226 @@
       }
 
       renderManualChips();
-      setStatus(`✅ ${codeFiles.length} arquivos carregados! Clique no arquivo que deseja editar.`);
+      renderExtractChips();
+      setStatus(`✅ ${codeFiles.length} arquivos carregados! Escolha a ação desejada.`);
     } catch (err) {
       setStatus(err.message, true);
+    }
+  }
+
+  // ==================== ABA EXTRATOR DE TRECHOS ====================
+  function renderExtractChips() {
+    const container = document.getElementById("extractFileChips");
+    container.innerHTML = "";
+    const entries = Object.entries(loadedFiles);
+
+    if (entries.length === 0) {
+      container.innerHTML = '<span style="font-size:0.8rem; color:var(--muted);">Nenhum arquivo carregado.</span>';
+      return;
+    }
+
+    entries.forEach(([path, data]) => {
+      const chip = document.createElement("div");
+      const isSelected = selectedExtractPath === path;
+      chip.className = "file-chip" + (isSelected ? " selected" : "");
+      chip.textContent = (isSelected ? "✓ " : "") + data.name;
+      chip.onclick = () => {
+        selectedExtractPath = path;
+        renderExtractChips();
+      };
+      container.appendChild(chip);
+    });
+  }
+
+  async function pasteQuickCommand() {
+    try {
+      const text = await navigator.clipboard.readText();
+      document.getElementById("quickCmdInput").value = text;
+      parseQuickCommand(text, true);
+    } catch (e) {
+      const manual = prompt("Cole o comando do Gemini (ex: car.js | buildCar):") || "";
+      document.getElementById("quickCmdInput").value = manual;
+      parseQuickCommand(manual, true);
+    }
+  }
+
+  function parseQuickCommand(raw, autoRun = false) {
+    const text = (raw || "").trim();
+    if (!text) return;
+
+    // Aceita formatos: "car.js | buildCar", "www/js/car.js | hasCooling", "car.js: buildCar"
+    const sepMatch = text.match(/^([^\s|:]+)\s*[|:]\s*(.+)$/);
+    if (sepMatch) {
+      const filePart = sepMatch[1].trim();
+      const queryPart = sepMatch[2].trim();
+
+      const matchedPath = Object.keys(loadedFiles).find(
+        p => p.toLowerCase() === filePart.toLowerCase() || p.toLowerCase().endsWith("/" + filePart.toLowerCase())
+      );
+
+      if (matchedPath) {
+        selectedExtractPath = matchedPath;
+        renderExtractChips();
+        document.getElementById("extractQueryInput").value = queryPart;
+        if (autoRun) extractSnippet();
+      }
+    }
+  }
+
+  // Encontra o bloco completo { ... } a partir de uma linha de abertura de função/objeto
+  function findEnclosingBlock(lines, targetLineIdx) {
+    // Procura para trás (até 15 linhas) o início da declaração de função/bloco
+    let startIdx = targetLineIdx;
+    for (let i = targetLineIdx; i >= Math.max(0, targetLineIdx - 15); i--) {
+      const trimmed = lines[i].trim();
+      if (/^(async\s+)?function\b/.test(trimmed) ||
+          /^(window\.|this\.|const\s+|let\s+|var\s+)?[\w.$]+\s*=\s*(async\s+)?(\([^)]*\)|[\w]+)\s*=>\s*\{/.test(trimmed) ||
+          /^(window\.|this\.|const\s+|let\s+|var\s+)?[\w.$]+\s*=\s*(async\s+)?function/.test(trimmed) ||
+          /^[\w$]+\s*\([^)]*\)\s*\{/.test(trimmed)) {
+        startIdx = i;
+        break;
+      }
+    }
+
+    // Verifica se entre startIdx e targetLineIdx+3 existe uma abertura '{' que engloba targetLineIdx
+    let braceBalance = 0;
+    let opened = false;
+    let endIdx = -1;
+
+    for (let i = startIdx; i < lines.length; i++) {
+      const line = lines[i];
+      // Ignora strings simples/duplas básicas para não confundir chaves dentro de texto
+      const cleanLine = line.replace(/(["'`])(?:\\.|(?!\1)[^\\])*\1/g, "");
+      for (const ch of cleanLine) {
+        if (ch === "{") {
+          braceBalance++;
+          opened = true;
+        } else if (ch === "}") {
+          braceBalance--;
+        }
+      }
+      if (opened && braceBalance <= 0 && i >= targetLineIdx) {
+        endIdx = i;
+        break;
+      }
+    }
+
+    // Só retorna como bloco de função se o tamanho for razoável (até 450 linhas)
+    if (endIdx !== -1 && (endIdx - startIdx) >= 2 && (endIdx - startIdx) <= 450) {
+      return { start: startIdx, end: endIdx, isFunction: true };
+    }
+    return null;
+  }
+
+  function extractSnippet() {
+    if (Object.keys(loadedFiles).length === 0) {
+      return setStatus("Carregue os arquivos do GitHub primeiro.", true, "statusBoxExtract");
+    }
+    if (!selectedExtractPath || !loadedFiles[selectedExtractPath]) {
+      return setStatus("Selecione qual arquivo JS você quer pesquisar.", true, "statusBoxExtract");
+    }
+
+    const query = document.getElementById("extractQueryInput").value.trim();
+    if (!query) {
+      return setStatus("Digite uma palavra-chave ou nome de função para buscar.", true, "statusBoxExtract");
+    }
+
+    const content = loadedFiles[selectedExtractPath].content.replace(/\r\n/g, "\n");
+    const lines = content.split("\n");
+    const queryLower = query.toLowerCase();
+
+    // Encontra todas as linhas que contêm a palavra-chave
+    const hitLines = [];
+    lines.forEach((line, idx) => {
+      if (line.toLowerCase().includes(queryLower)) {
+        hitLines.push(idx);
+      }
+    });
+
+    if (hitLines.length === 0) {
+      document.getElementById("extractResultBox").style.display = "none";
+      return setStatus(`❌ Não encontrei "${query}" em ${loadedFiles[selectedExtractPath].name}. Verifique se escolheu o arquivo certo.`, true, "statusBoxExtract");
+    }
+
+    // Monta os trechos (evitando duplicar trechos idênticos na mesma função)
+    extractedMatches = [];
+    const seenRanges = new Set();
+
+    for (const lineIdx of hitLines) {
+      const fnBlock = findEnclosingBlock(lines, lineIdx);
+      let start, end, typeLabel;
+
+      if (fnBlock) {
+        start = fnBlock.start;
+        end = fnBlock.end;
+        typeLabel = "Função/Bloco completo";
+      } else {
+        start = Math.max(0, lineIdx - 25);
+        end = Math.min(lines.length - 1, lineIdx + 45);
+        typeLabel = "Contexto ao redor da linha";
+      }
+
+      const rangeKey = `${start}-${end}`;
+      if (seenRanges.has(rangeKey)) continue;
+      seenRanges.add(rangeKey);
+
+      const sliceText = lines.slice(start, end + 1).join("\n");
+      extractedMatches.push({
+        startLine: start + 1,
+        endLine: end + 1,
+        hitLine: lineIdx + 1,
+        code: sliceText,
+        type: typeLabel
+      });
+    }
+
+    activeMatchIndex = 0;
+    renderExtractedResult();
+    setStatus(`✅ Encontrei ${extractedMatches.length} trecho(s) em ${loadedFiles[selectedExtractPath].name}!`, false, "statusBoxExtract");
+  }
+
+  function renderExtractedResult() {
+    const box = document.getElementById("extractResultBox");
+    const pillsEl = document.getElementById("extractMatchPills");
+    const metaEl = document.getElementById("extractMetaInfo");
+    const outputEl = document.getElementById("extractedCodeOutput");
+
+    box.style.display = "block";
+    pillsEl.innerHTML = "";
+
+    if (extractedMatches.length > 1) {
+      extractedMatches.forEach((m, idx) => {
+        const pill = document.createElement("button");
+        pill.type = "button";
+        pill.className = "match-pill" + (idx === activeMatchIndex ? " active" : "");
+        pill.textContent = `Trecho ${idx + 1} (Linha ${m.hitLine})`;
+        pill.onclick = () => {
+          activeMatchIndex = idx;
+          renderExtractedResult();
+        };
+        pillsEl.appendChild(pill);
+      });
+    }
+
+    const current = extractedMatches[activeMatchIndex];
+    metaEl.textContent = `📌 ${current.type} • Linhas ${current.startLine} até ${current.endLine} (${loadedFiles[selectedExtractPath].name})`;
+    outputEl.value = current.code;
+  }
+
+  async function copyExtractedSnippet() {
+    const current = extractedMatches[activeMatchIndex];
+    if (!current) return;
+
+    const formattedPayload = `=== TRECHO DE ${selectedExtractPath} (Linhas ${current.startLine}-${current.endLine}) ===\n\`\`\`javascript\n${current.code}\n\`\`\``;
+
+    try {
+      await navigator.clipboard.writeText(formattedPayload);
+      setStatus("✅ Trecho copiado! Agora é só voltar no chat e colar para o Gemini.", false, "statusBoxExtract");
+    } catch (e) {
+      const ta = document.getElementById("extractedCodeOutput");
+      ta.select();
+      document.execCommand("copy");
+      setStatus("✅ Trecho selecionado e copiado! Cole no chat para o Gemini.", false, "statusBoxExtract");
     }
   }
 
@@ -567,7 +866,6 @@
       ta.value = manualDrafts[path] || "";
       ta.oninput = (e) => {
         manualDrafts[path] = e.target.value;
-        // Atualiza cor do chip se tiver conteúdo
         renderManualChipsWithoutLosingFocus(path);
       };
 
@@ -590,12 +888,10 @@
     });
   }
 
-  // Interpreta os marcadores <<<BUSCAR>>> / <<<SUBSTITUIR>>> / <<<FIM>>>
   function parsePatchBlocks(rawText) {
     const text = rawText.trim();
     if (!text) return [];
 
-    // Formato estruturado <<<BUSCAR>>> ... <<<SUBSTITUIR>>> ... <<<FIM>>>
     const blockRegex = /<<<BUSCAR>>>\s*\n?([\s\S]*?)\n?<<<SUBSTITUIR>>>\s*\n?([\s\S]*?)\n?<<<FIM>>>/g;
     const matches = [...text.matchAll(blockRegex)];
     if (matches.length > 0) {
@@ -605,7 +901,6 @@
       }));
     }
 
-    // Formato alternativo Git conflict: <<<<<<< ... ======= ... >>>>>>>
     const gitRegex = /<<<<<<<[^\n]*\n([\s\S]*?)\n=======\n([\s\S]*?)\n>>>>>>>[^\n]*/g;
     const gitMatches = [...text.matchAll(gitRegex)];
     if (gitMatches.length > 0) {
@@ -615,7 +910,6 @@
       }));
     }
 
-    // Se colou um JSON no formato { "substituicoes": [...] }
     if (text.startsWith("{")) {
       try {
         const obj = JSON.parse(text);
@@ -626,7 +920,6 @@
     throw new Error("Formato não reconhecido. Cole o bloco completo com <<<BUSCAR>>>, <<<SUBSTITUIR>>> e <<<FIM>>>.");
   }
 
-  // Permite colar um pacote com vários arquivos de uma vez (ex: === ARQUIVO: www/js/car.js ===)
   async function autoDistributePaste() {
     if (Object.keys(loadedFiles).length === 0) {
       return setStatus("Carregue os arquivos do GitHub primeiro.", true, "statusBoxManual");
@@ -653,7 +946,6 @@
       const endIdx = (i + 1 < headers.length) ? headers[i + 1].index : pasted.length;
       const chunk = pasted.slice(startIdx, endIdx).trim();
 
-      // Encontra o path correspondente em loadedFiles (aceita "car.js" ou "www/js/car.js")
       const matchedPath = Object.keys(loadedFiles).find(p => p === rawName || p.endsWith("/" + rawName));
       if (matchedPath && chunk) {
         selectedManualPaths.add(matchedPath);
@@ -722,7 +1014,6 @@
         continue;
       }
 
-      // 2ª tentativa: normaliza quebras de linha (\r\n -> \n)
       const normOrig = updated.replace(/\r\n/g, "\n");
       const normSearch = p.buscar.replace(/\r\n/g, "\n");
       if (normOrig.includes(normSearch)) {
@@ -731,7 +1022,6 @@
         continue;
       }
 
-      // 3ª tentativa: ignora espaços extras no início/fim de cada linha (tolerante a indentação)
       const origLines = normOrig.split("\n");
       const searchLines = normSearch.split("\n").map(l => l.trim()).filter((l, idx, arr) => !(idx === 0 && l === "") && !(idx === arr.length - 1 && l === ""));
 
@@ -1027,7 +1317,6 @@ Responda ESTRITAMENTE em JSON válido neste formato:
         loadedFiles[item.path].content = item.codigoCompleto;
         updatedNames.push(item.path);
 
-        // Limpa rascunho já enviado daquele arquivo
         delete manualDrafts[item.path];
         selectedManualPaths.delete(item.path);
       }
